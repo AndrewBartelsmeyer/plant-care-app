@@ -1,0 +1,79 @@
+# Plant Care
+
+An Android app for a plant-care Google Sheet. The sheet stays the source of truth: the app reads from it and writes to it directly, so changes made in either place show up in the other.
+
+## Features
+
+- **Sort** by watering urgency (days past due, negative = not due yet), by room (grouped), or by fertilizer need.
+- **One-tap "Watered" / "Fertilized"** buttons set the last-watered / last-fertilized date to today, with Undo.
+- **Add plants** with care values suggested by Claude (Claude Haiku 5.5, for speed) after you type the plant's name. The suggestions follow the style of your existing rows, and they never overwrite a field you've typed in.
+- **Two-way sync.** The app reloads the sheet when it opens, every 60 seconds while it's on screen, and when you pull down to refresh. Every button press writes to the sheet straight away. Before each write the app checks that the row still holds the same plant, so sorting or inserting rows in Sheets won't make it update the wrong plant.
+
+## How the sheet is read
+
+Columns are found by their header text, so you can reorder them:
+
+| Header (row 1) | Used for |
+|---|---|
+| `Plant` | Name (required) |
+| `Room` | Room sort and grouping |
+| `Last watered` | Watering urgency; set by the Watered button |
+| `Days since water` | Not read. New rows get `=DAYS(NOW(),C<row>)` to match your existing rows |
+| `Water instructions` | Shown in the plant card's details |
+| `Water interval` | Days between waterings. Overdue = days since watered − interval |
+| `Fertilizer instructions` | Shown in the details; also used to estimate fertilizer timing |
+| `Last fertilized` | Set by the Fertilized button |
+| `Fertilizer interval` *(optional)* | Exact days between feedings |
+
+**Fertilizer need.** Your sheet has no fertilizer interval column right now, so the app estimates one from the instructions text ("Monthly" = 30 days, "Every 1–2 months" = 30, "Once in spring + once in summer" = 90). It also reads the growing season: in December, "spring & summer only" or "May–September" plants show as *off-season* and sort to the bottom. Estimated values are marked "(est.)". For exact control, tap **Settings → Add "Fertilizer interval" column**. That adds the header in the first empty column; then fill in day counts in Sheets.
+
+## Setup
+
+### 1. Google Cloud (one time, about 10 minutes)
+
+The app signs in with your Google account to read and write the sheet. Google requires an OAuth client for this:
+
+1. Go to <https://console.cloud.google.com/> and create a project (e.g. "Plant Care").
+2. **APIs & Services → Library** → enable **Google Sheets API**.
+3. **APIs & Services → OAuth consent screen**: choose *External*, fill in the app name and your email. Leave it in *Testing* and add your Google account under **Test users**.
+4. **APIs & Services → Credentials → Create credentials → OAuth client ID** → type **Android**:
+   - Package name: `app.plantcare`
+   - SHA-1 certificate fingerprint: the fingerprint of the key that signs your APK. For Android Studio debug builds on Windows:
+     ```powershell
+     keytool -list -v -keystore "$env:USERPROFILE\.android\debug.keystore" -alias androiddebugkey -storepass android -keypass android
+     ```
+     (`keytool` ships with Android Studio's JDK under `jbr\bin`.)
+
+You don't need to copy a client ID into the app. Google matches the app by its package name and signing key.
+
+### 2. Anthropic API key (for suggestions)
+
+Create a key at <https://platform.claude.com/> → **API keys**. You paste it into the app's Settings screen. It's stored only on your phone, in app-private storage. The app works without a key; you just won't get suggestions.
+
+### 3. Build and install
+
+1. Install [Android Studio](https://developer.android.com/studio) and open this folder.
+2. Enable developer mode and USB debugging on your phone, plug it in, and press **Run**.
+
+The GitHub Actions workflow also builds a debug APK on every push (see the run's artifacts). A CI build is signed with a throwaway key, so Google sign-in won't work with it unless you add your debug keystore as the `DEBUG_KEYSTORE_BASE64` repository secret (`[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.android\debug.keystore"))`).
+
+### 4. First run
+
+On the Settings screen:
+- **Spreadsheet URL or ID**: paste the sheet's URL.
+- **Tab name**: `Plants`
+- **Anthropic API key**: optional.
+
+Tap Save, pick your Google account, and allow Sheets access.
+
+## Project layout
+
+```
+app/src/main/java/app/plantcare/
+  Plant.kt            data model, watering/fertilizer urgency, schedule estimation
+  SheetsRepository.kt Sheets REST API v4: read, write a date, add a row, header mapping
+  GoogleAuth.kt       OAuth access token via Google Identity Services AuthorizationClient
+  ClaudeSuggester.kt  Claude Haiku 5.5 call (Anthropic Java SDK) for new-plant suggestions
+  PlantViewModel.kt   state, sorting, auto-refresh, optimistic updates with undo
+  ui/                 Compose screens: list, add plant, settings
+```
