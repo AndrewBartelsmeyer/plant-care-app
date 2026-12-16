@@ -49,9 +49,12 @@ The app signs in with your Google account to read and write the sheet. Google re
 
 You don't need to copy a client ID into the app. Google matches the app by its package name and signing key.
 
-### 2. Anthropic API key (for suggestions)
+### 2. AI key for suggestions (optional): Claude or Gemini
 
-Create a key at <https://platform.claude.com/> → **API keys**. You paste it into the app's Settings screen. It's stored only on your phone, in app-private storage. The app works without a key; you just won't get suggestions.
+In the app's Settings, choose **Claude** or **Gemini** under "AI suggestions" and paste that provider's key. Keys are stored only on your phone, in app-private storage. The app works without a key; you just won't get suggestions.
+
+- **Claude:** create a key at <https://platform.claude.com/> → **API keys** (needs prepaid credit; about $0.0002 per suggestion). Uses Claude Haiku 5.5.
+- **Gemini:** create a key at <https://aistudio.google.com/> → **Get API key**, in your Plant Care Cloud project. It's on the free tier as long as that project has no billing account. The model defaults to `gemini-flash-latest`, which tracks Google's current Flash model; you can change it in Settings. To lock the key to this app, in Google Cloud → **Credentials**, restrict it to the **Generative Language API** and to **Android apps** with package `app.plantcare` and your SHA-1. The app sends its package name and certificate with each request so this restriction works.
 
 ### 3. Build and install
 
@@ -76,7 +79,10 @@ app/src/main/java/app/plantcare/
   Plant.kt            data model, watering/fertilizer urgency, schedule estimation
   SheetsRepository.kt Sheets REST API v4: read, write a date, add a row, header mapping
   GoogleAuth.kt       OAuth access token via Google Identity Services AuthorizationClient
+  CareSuggester.kt    shared suggestion prompt and reply parsing
   ClaudeSuggester.kt  Claude Haiku 5.5 call (Anthropic Java SDK) for new-plant suggestions
+  GeminiSuggester.kt  Gemini call (REST API) for new-plant suggestions
+  DrivePhotos.kt      photo upload/download in Google Drive (drive.file scope)
   PlantViewModel.kt   state, sorting, auto-refresh, optimistic updates with undo
   ui/                 Compose screens: list, add plant, settings
 ```

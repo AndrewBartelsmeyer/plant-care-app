@@ -55,7 +55,7 @@ class PlantFormState(initial: PlantFields) {
     var lastWatered by mutableStateOf(initial.lastWatered)
     var lastFertilized by mutableStateOf(initial.lastFertilized)
 
-    /** Fields the user typed into; Claude's suggestions never overwrite these. */
+    /** Fields the user typed into; AI suggestions never overwrite these. */
     var touched by mutableStateOf(setOf<String>())
 
     fun toFields() = PlantFields(
@@ -99,7 +99,7 @@ fun rememberPlantFormState(initial: () -> PlantFields): PlantFormState =
 
 /**
  * The shared form fields. [afterRoom] is shown between the room and the care fields
- * (the Add screen puts the Claude button there).
+ * (the Add screen puts the AI suggestion button there).
  */
 @Composable
 fun PlantFormFields(

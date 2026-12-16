@@ -121,12 +121,12 @@ fun AddPlantScreen(viewModel: PlantViewModel, onDone: () -> Unit) {
                 showFertilizerInterval = state.columns?.fertilizerInterval != null,
                 onNameDone = {
                     // Auto-suggest once the name is entered.
-                    if (viewModel.hasClaudeKey && form.name.trim() != suggestedFor) requestSuggestions()
+                    if (viewModel.hasAiKey && form.name.trim() != suggestedFor) requestSuggestions()
                 },
                 afterRoom = {
                     FilledTonalButton(
                         onClick = { requestSuggestions() },
-                        enabled = form.name.isNotBlank() && !suggesting && viewModel.hasClaudeKey,
+                        enabled = form.name.isNotBlank() && !suggesting && viewModel.hasAiKey,
                     ) {
                         if (suggesting) {
                             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -134,10 +134,10 @@ fun AddPlantScreen(viewModel: PlantViewModel, onDone: () -> Unit) {
                             Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp))
                         }
                         Spacer(Modifier.width(8.dp))
-                        Text(if (suggesting) "Asking Claude…" else "Suggest care with Claude")
+                        Text(if (suggesting) "Asking ${viewModel.aiName}…" else "Suggest care with ${viewModel.aiName}")
                     }
-                    if (!viewModel.hasClaudeKey) {
-                        Hint("Add an Anthropic API key in Settings to get suggested care values.")
+                    if (!viewModel.hasAiKey) {
+                        Hint("Add a ${viewModel.aiName} API key in Settings to get suggested care values.")
                     }
                     suggestError?.let { Hint(it, error = true) }
                 },

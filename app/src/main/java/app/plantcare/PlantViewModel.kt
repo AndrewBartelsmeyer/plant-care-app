@@ -42,7 +42,7 @@ class PlantViewModel(app: Application) : AndroidViewModel(app) {
 
     private var tokenProvider: TokenProvider? = null
     private var repo: SheetsRepository? = null
-    private var suggester: ClaudeSuggester? = null
+    private var suggester: CareSuggester? = null
     private var suggesterKey: String? = null
     private var pollJob: Job? = null
     private var drive: DrivePhotos? = null
@@ -259,14 +259,25 @@ class PlantViewModel(app: Application) : AndroidViewModel(app) {
         get() = _state.value.plants.map { it.room.trim() }.filter { it.isNotEmpty() }
             .distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
 
-    val hasClaudeKey get() = _state.value.settings.anthropicApiKey.isNotBlank()
+    /** True when the chosen AI provider has a key. */
+    val hasAiKey get() = _state.value.settings.activeAiKey.isNotBlank()
+
+    /** "Claude" or "Gemini", for button labels. */
+    val aiName get() = _state.value.settings.aiProvider.label
 
     suspend fun suggest(name: String, room: String): CareSuggestion {
-        val key = _state.value.settings.anthropicApiKey
-        if (key.isBlank()) throw SuggestionException("Add your Anthropic API key in Settings to get suggestions.")
-        val s = suggester.takeIf { suggesterKey == key } ?: ClaudeSuggester(key).also {
+        val settings = _state.value.settings
+        if (settings.activeAiKey.isBlank()) {
+            throw SuggestionException("Add your ${settings.aiProvider.label} API key in Settings to get suggestions.")
+        }
+        // Reuse the client until the provider, key, or model changes.
+        val config = listOf(settings.aiProvider.name, settings.activeAiKey, settings.geminiModel).joinToString("|")
+        val s = suggester.takeIf { suggesterKey == config } ?: when (settings.aiProvider) {
+            AiProvider.CLAUDE -> ClaudeSuggester(settings.anthropicApiKey)
+            AiProvider.GEMINI -> GeminiSuggester(getApplication(), settings.geminiApiKey, settings.geminiModel)
+        }.also {
             suggester = it
-            suggesterKey = key
+            suggesterKey = config
         }
         // A few complete rows as style examples.
         val examples = _state.value.plants

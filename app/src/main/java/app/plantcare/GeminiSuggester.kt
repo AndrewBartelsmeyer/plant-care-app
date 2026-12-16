@@ -1,0 +1,118 @@
+package app.plantcare
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+
+/**
+ * Gemini via the Generative Language REST API, with a key from Google AI Studio.
+ * Sends the app's package name and signing-certificate SHA-1 so the key can be
+ * restricted to this app in Google Cloud.
+ */
+class GeminiSuggester(
+    context: Context,
+    private val apiKey: String,
+    private val model: String,
+) : CareSuggester {
+    override val displayName = "Gemini"
+
+    private val packageName = context.packageName
+    private val certSha1 = signingCertSha1(context)
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    override suspend fun suggest(plantName: String, room: String, examples: List<Plant>): CareSuggestion =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject()
+                .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SuggestionPrompt.SYSTEM))))
+                .put("contents", JSONArray().put(
+                    JSONObject().put("role", "user")
+                        .put("parts", JSONArray().put(JSONObject().put("text", SuggestionPrompt.user(plantName, room, examples))))
+                ))
+                .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
+                .toString()
+
+            val request = Request.Builder()
+                .url("https://generativelanguage.googleapis.com/v1beta/models/${model.trim()}:generateContent")
+                .header("x-goog-api-key", apiKey)
+                .header("X-Android-Package", packageName)
+                .apply { certSha1?.let { header("X-Android-Cert", it) } }
+                .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+
+            val (code, text) = try {
+                http.newCall(request).execute().use { it.code to (it.body?.string() ?: "") }
+            } catch (e: IOException) {
+                throw SuggestionException("Couldn't reach Gemini. Check your connection.", e)
+            }
+
+            if (code !in 200..299) {
+                val err = runCatching { JSONObject(text).getJSONObject("error") }.getOrNull()
+                val msg = err?.optString("message").orEmpty()
+                val status = err?.optString("status").orEmpty()
+                throw SuggestionException(
+                    when {
+                        code == 429 -> "Gemini's free-tier limit was reached; try again later."
+                        code == 404 -> "Gemini model \"$model\" wasn't found. Check the model name in Settings."
+                        msg.contains("API key not valid", true) || msg.contains("API_KEY_INVALID") ->
+                            "Gemini API key was rejected. Check it in Settings."
+                        code == 403 || status == "PERMISSION_DENIED" ->
+                            "Gemini refused the request: $msg (check the key's restrictions in Google Cloud)"
+                        else -> "Gemini API error $code: ${msg.ifBlank { text.take(200) }}"
+                    }
+                )
+            }
+
+            val json = JSONObject(text)
+            val candidate = json.optJSONArray("candidates")?.optJSONObject(0)
+            if (candidate == null) {
+                val blocked = json.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty()
+                throw SuggestionException(
+                    if (blocked.isNotBlank()) "Gemini declined to answer for this plant." else "Gemini returned no answer."
+                )
+            }
+            val reply = candidate.optJSONObject("content")?.optJSONArray("parts")?.let { parts ->
+                (0 until parts.length()).joinToString("") { i ->
+                    val p = parts.optJSONObject(i)
+                    // Skip thought summaries if the model includes any.
+                    if (p == null || p.optBoolean("thought", false)) "" else p.optString("text", "")
+                }
+            }.orEmpty()
+            if (reply.isBlank() && candidate.optString("finishReason") == "SAFETY") {
+                throw SuggestionException("Gemini declined to answer for this plant.")
+            }
+            SuggestionPrompt.parse(reply, displayName)
+        }
+
+    companion object {
+        /** A "latest" alias, so the app keeps working as Google releases new Flash models. */
+        const val DEFAULT_MODEL = "gemini-flash-latest"
+
+        /** SHA-1 of the app's signing certificate, as uppercase hex (what Google Cloud expects). */
+        private fun signingCertSha1(context: Context): String? = runCatching {
+            val pm = context.packageManager
+            val signature = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                    .signingInfo?.apkContentsSigners?.firstOrNull()
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES).signatures?.firstOrNull()
+            } ?: return@runCatching null
+            MessageDigest.getInstance("SHA-1").digest(signature.toByteArray())
+                .joinToString("") { "%02X".format(it) }
+        }.getOrNull()
+    }
+}
