@@ -111,16 +111,21 @@ class DrivePhotos(private val context: Context, private val tokens: TokenProvide
                 http.newCall(build(token)).execute().use { r: Response -> r.code to (r.body?.bytes() ?: ByteArray(0)) }
             }
             val (code, bytes) = result
+            val scopeMissing = code == 403 && bytes.decodeToString().contains("insufficient", ignoreCase = true)
             when {
                 code in 200..299 -> return bytes
-                code == 401 && attempt == 0 -> token = tokens.accessToken(forceRefresh = true)
+                // 401: token expired. 403 "insufficient scopes": Drive access wasn't granted;
+                // asking again shows Google's permission screen.
+                (code == 401 || scopeMissing) && attempt == 0 -> token = tokens.accessToken(forceRefresh = true)
                 else -> {
                     val text = bytes.decodeToString()
                     val msg = runCatching { JSONObject(text).getJSONObject("error").getString("message") }
                         .getOrDefault(text.take(200))
                     if (code == 404) prefs.edit().remove(KEY_FOLDER).apply()
                     throw SheetsException(
-                        if (code == 403 && msg.contains("Drive API", ignoreCase = true))
+                        if (scopeMissing)
+                            "Plant Care doesn't have permission to use Google Drive. Try again, and on Google's permission screen tick the box for Drive files."
+                        else if (code == 403 && msg.contains("Drive API", ignoreCase = true))
                             "The Google Drive API isn't enabled in your Cloud project ($msg)"
                         else "Google Drive error $code: $msg"
                     )

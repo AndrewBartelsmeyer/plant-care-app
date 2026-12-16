@@ -2,6 +2,7 @@ package app.plantcare
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -9,8 +10,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 
 enum class SortMode(val label: String) {
@@ -32,7 +35,7 @@ data class UiState(
 /** A one-shot message for the snackbar, optionally with an Undo action. */
 data class UserMessage(val text: String, val undo: (() -> Unit)? = null)
 
-class PlantViewModel(app: Application) : AndroidViewModel(app) {
+class PlantViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
     private val settingsStore = SettingsStore(app)
     private val _state = MutableStateFlow(UiState(settingsStore.load()))
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -48,7 +51,10 @@ class PlantViewModel(app: Application) : AndroidViewModel(app) {
     private var drive: DrivePhotos? = null
 
     /** The plant open in the detail/edit screens, tracked by row + name. */
-    private val _selected = MutableStateFlow<Pair<Int, String>?>(null)
+    // Kept in saved state: Android may close the app while the camera is open.
+    private val _selected = MutableStateFlow(
+        saved.get<String>(KEY_SEL_NAME)?.let { (saved.get<Int>(KEY_SEL_ROW) ?: 0) to it }
+    )
     val selected: StateFlow<Pair<Int, String>?> = _selected.asStateFlow()
 
     /** Plants whose photo is uploading, keyed like [selected]. */
@@ -62,7 +68,31 @@ class PlantViewModel(app: Application) : AndroidViewModel(app) {
         rebuildRepo()
     }
 
-    fun select(plant: Plant) { _selected.value = plant.row to plant.name }
+    fun select(plant: Plant) {
+        _selected.value = plant.row to plant.name
+        saved[KEY_SEL_ROW] = plant.row
+        saved[KEY_SEL_NAME] = plant.name
+    }
+
+    /** Why the last photo save failed; stays on screen until dismissed. */
+    private val _photoError = MutableStateFlow<String?>(null)
+    val photoError: StateFlow<String?> = _photoError.asStateFlow()
+    fun photoErrorShown() { _photoError.value = null }
+
+    /**
+     * Saves a photo for the plant open in the detail screen. Waits for the plant list if
+     * the app was restarted while the camera or gallery was open.
+     */
+    fun setPhotoForSelected(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val plant = withTimeoutOrNull(30_000) {
+                state.first { findSelected(it.plants, _selected.value) != null }
+                    .let { findSelected(it.plants, _selected.value) }
+            }
+            if (plant == null) _photoError.value = "Couldn't save the photo: the plant wasn't found in the sheet"
+            else setPhoto(plant, uri)
+        }
+    }
 
     /** Finds the selected plant in the current list, even if its row moved. */
     fun findSelected(plants: List<Plant>, key: Pair<Int, String>?): Plant? {
@@ -101,8 +131,9 @@ class PlantViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Uploads [uri] as the plant's photo, replacing (and trashing) any previous one. */
     fun setPhoto(plant: Plant, uri: android.net.Uri) {
-        val r = repo ?: return
-        val d = drive ?: return
+        val r = repo ?: run { _photoError.value = "Couldn't save the photo: not connected to the sheet yet"; return }
+        val d = drive ?: run { _photoError.value = "Couldn't save the photo: not signed in to Google"; return }
+        _photoError.value = null
         val key = plant.row to plant.name
         _photoBusy.update { it + key }
         viewModelScope.launch {
@@ -118,7 +149,7 @@ class PlantViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                fail("Couldn't save the photo: ${e.message}")
+                _photoError.value = "Couldn't save the photo: ${e.message ?: e}"
             } finally {
                 _photoBusy.update { it - key }
             }
@@ -137,7 +168,7 @@ class PlantViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                fail("Couldn't remove the photo: ${e.message}")
+                _photoError.value = "Couldn't remove the photo: ${e.message ?: e}"
             }
         }
     }
@@ -325,6 +356,8 @@ class PlantViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val POLL_INTERVAL_MS = 60_000L
+        private const val KEY_SEL_ROW = "selected_row"
+        private const val KEY_SEL_NAME = "selected_name"
     }
 }
 

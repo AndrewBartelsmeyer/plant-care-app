@@ -30,6 +30,8 @@ import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -81,6 +83,29 @@ fun PlantDetailScreen(viewModel: PlantViewModel, onBack: () -> Unit, onEdit: (Pl
     val plant = viewModel.findSelected(state.plants, selected)
     val snackbar = remember { SnackbarHostState() }
     val today = LocalDate.now()
+    val photoError by viewModel.photoError.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    // Registered here, not in PhotoSection, so a result still arrives if Android restarted
+    // the app while the camera was open (PhotoSection only appears once the sheet reloads).
+    var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val uri = cameraUri
+        if (ok && uri != null) viewModel.setPhotoForSelected(uri)
+    }
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) viewModel.setPhotoForSelected(uri)
+    }
+    val openCamera = {
+        val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+        val file = File(dir, "capture-${System.currentTimeMillis()}.jpg")
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        cameraUri = uri
+        takePicture.launch(uri)
+    }
+    val openGallery = {
+        pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
 
     LaunchedEffect(message) {
         val m = message ?: return@LaunchedEffect
@@ -119,7 +144,15 @@ fun PlantDetailScreen(viewModel: PlantViewModel, onBack: () -> Unit, onEdit: (Pl
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PhotoSection(plant, uploading = (plant.row to plant.name) in busy, viewModel)
+            PhotoSection(plant, uploading = (plant.row to plant.name) in busy, viewModel, openCamera, openGallery)
+            photoError?.let { err ->
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                    Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(err, Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = { viewModel.photoErrorShown() }) { Text("OK") }
+                    }
+                }
+            }
 
             Text(plant.name, style = MaterialTheme.typography.headlineSmall)
             Column {
@@ -151,19 +184,14 @@ fun PlantDetailScreen(viewModel: PlantViewModel, onBack: () -> Unit, onEdit: (Pl
 }
 
 @Composable
-private fun PhotoSection(plant: Plant, uploading: Boolean, viewModel: PlantViewModel) {
-    val context = LocalContext.current
+private fun PhotoSection(
+    plant: Plant,
+    uploading: Boolean,
+    viewModel: PlantViewModel,
+    onCamera: () -> Unit,
+    onGallery: () -> Unit,
+) {
     var confirmRemove by remember { mutableStateOf(false) }
-    // Where the camera app writes the photo before we upload it.
-    var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
-
-    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val uri = cameraUri
-        if (ok && uri != null) viewModel.setPhoto(plant, uri)
-    }
-    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) viewModel.setPhoto(plant, uri)
-    }
 
     val fileId = plant.photoFileId
     var bitmap by remember(fileId) { mutableStateOf<ImageBitmap?>(null) }
@@ -232,13 +260,7 @@ private fun PhotoSection(plant: Plant, uploading: Boolean, viewModel: PlantViewM
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedButton(
             enabled = !uploading,
-            onClick = {
-                val dir = File(context.cacheDir, "camera").apply { mkdirs() }
-                val file = File(dir, "capture-${System.currentTimeMillis()}.jpg")
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                cameraUri = uri
-                takePicture.launch(uri)
-            },
+            onClick = onCamera,
         ) {
             Icon(Icons.Outlined.PhotoCamera, null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
@@ -246,7 +268,7 @@ private fun PhotoSection(plant: Plant, uploading: Boolean, viewModel: PlantViewM
         }
         OutlinedButton(
             enabled = !uploading,
-            onClick = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onClick = onGallery,
         ) {
             Icon(Icons.Outlined.PhotoLibrary, null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
