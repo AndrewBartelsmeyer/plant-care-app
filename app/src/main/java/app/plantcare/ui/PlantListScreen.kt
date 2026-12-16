@@ -255,8 +255,6 @@ private fun RoomOrderDialog(rooms: List<String>, onSave: (List<String>) -> Unit,
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
-    }
-}
 
 /** Most overdue first; plants with no schedule go last. */
 private fun waterComparator(today: LocalDate) =
