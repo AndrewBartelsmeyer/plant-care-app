@@ -45,12 +45,105 @@ class PlantViewModel(app: Application) : AndroidViewModel(app) {
     private var suggester: ClaudeSuggester? = null
     private var suggesterKey: String? = null
     private var pollJob: Job? = null
+    private var drive: DrivePhotos? = null
+
+    /** The plant open in the detail/edit screens, tracked by row + name. */
+    private val _selected = MutableStateFlow<Pair<Int, String>?>(null)
+    val selected: StateFlow<Pair<Int, String>?> = _selected.asStateFlow()
+
+    /** Plants whose photo is uploading, keyed like [selected]. */
+    private val _photoBusy = MutableStateFlow<Set<Pair<Int, String>>>(emptySet())
+    val photoBusy: StateFlow<Set<Pair<Int, String>>> = _photoBusy.asStateFlow()
 
     /** Called by the Activity on each (re)creation so sign-in UI can be shown. */
     fun attach(tokens: TokenProvider) {
         tokenProvider = tokens
+        drive = DrivePhotos(getApplication(), tokens)
         rebuildRepo()
     }
+
+    fun select(plant: Plant) { _selected.value = plant.row to plant.name }
+
+    /** Finds the selected plant in the current list, even if its row moved. */
+    fun findSelected(plants: List<Plant>, key: Pair<Int, String>?): Plant? {
+        key ?: return null
+        return plants.firstOrNull { it.row == key.first && it.name == key.second }
+            ?: plants.firstOrNull { it.name == key.second }
+    }
+
+    // ---- Edit ----
+
+    /** Saves edits to the sheet. Returns null on success, or an error message. */
+    suspend fun saveEdits(plant: Plant, fields: PlantFields): String? {
+        val r = repo ?: return "Connect a spreadsheet in Settings first."
+        val cols = _state.value.columns ?: return "The sheet hasn't loaded yet."
+        return try {
+            val row = r.updatePlant(plant, cols, fields)
+            val updated = plant.copy(
+                row = row, name = fields.name, room = fields.room, lastWatered = fields.lastWatered,
+                waterInstructions = fields.waterInstructions, waterIntervalDays = fields.waterIntervalDays,
+                fertilizerInstructions = fields.fertilizerInstructions, lastFertilized = fields.lastFertilized,
+                fertilizerIntervalDays = if (cols.fertilizerInterval != null) fields.fertilizerIntervalDays else plant.fertilizerIntervalDays,
+            )
+            replacePlant(plant) { updated }
+            _selected.value = updated.row to updated.name
+            _messages.value = UserMessage("Saved ${fields.name.shortName()}")
+            refresh(silent = true)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.message ?: e.toString()
+        }
+    }
+
+    // ---- Photos ----
+
+    /** Uploads [uri] as the plant's photo, replacing (and trashing) any previous one. */
+    fun setPhoto(plant: Plant, uri: android.net.Uri) {
+        val r = repo ?: return
+        val d = drive ?: return
+        val key = plant.row to plant.name
+        _photoBusy.update { it + key }
+        viewModelScope.launch {
+            try {
+                val jpeg = DrivePhotos.prepareJpeg(getApplication(), uri)
+                val newId = d.upload(jpeg, plant.name)
+                val link = DrivePhotos.linkFor(newId)
+                r.setPhoto(plant, link)
+                plant.photoFileId?.let { old -> if (old != newId) d.trash(old) }
+                replacePlant(plant) { it.copy(photo = link) }
+                _messages.value = UserMessage("Photo saved")
+                refresh(silent = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fail("Couldn't save the photo: ${e.message}")
+            } finally {
+                _photoBusy.update { it - key }
+            }
+        }
+    }
+
+    fun removePhoto(plant: Plant) {
+        val r = repo ?: return
+        val d = drive ?: return
+        viewModelScope.launch {
+            try {
+                r.setPhoto(plant, "")
+                plant.photoFileId?.let { d.trash(it) }
+                replacePlant(plant) { it.copy(photo = "") }
+                _messages.value = UserMessage("Photo removed")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fail("Couldn't remove the photo: ${e.message}")
+            }
+        }
+    }
+
+    suspend fun loadPhoto(fileId: String): ByteArray =
+        drive?.download(fileId) ?: throw SheetsException("Not signed in")
 
     fun messageShown() { _messages.value = null }
 
@@ -184,7 +277,7 @@ class PlantViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Writes the new plant to the sheet. Returns null on success, or an error message. */
-    suspend fun addPlant(p: NewPlant): String? {
+    suspend fun addPlant(p: PlantFields): String? {
         val r = repo ?: return "Connect a spreadsheet in Settings first."
         return try {
             var plant = p

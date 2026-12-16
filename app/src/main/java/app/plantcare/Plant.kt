@@ -16,7 +16,18 @@ data class Plant(
     val lastFertilized: LocalDate?,
     /** From an optional "Fertilizer interval" column. */
     val fertilizerIntervalDays: Int?,
+    /** Google Drive link from the "Photo" column, or "". */
+    val photo: String = "",
 ) {
+    /** Drive file ID parsed from [photo], if it's a Drive link. */
+    val photoFileId: String?
+        get() = Regex("""(?:/d/|[?&]id=)([A-Za-z0-9_-]{10,})""").find(photo)?.groupValues?.get(1)
+
+    fun toFields() = PlantFields(
+        name, room, lastWatered, waterInstructions, waterIntervalDays,
+        fertilizerInstructions, lastFertilized, fertilizerIntervalDays,
+    )
+
     fun daysSinceWatered(today: LocalDate = LocalDate.now()): Long? =
         lastWatered?.let { ChronoUnit.DAYS.between(it, today) }
 

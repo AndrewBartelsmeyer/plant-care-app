@@ -68,7 +68,7 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun PlantListScreen(viewModel: PlantViewModel, onAdd: () -> Unit, onSettings: () -> Unit) {
+fun PlantListScreen(viewModel: PlantViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onOpen: (Plant) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val message by viewModel.messages.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -168,7 +168,7 @@ fun PlantListScreen(viewModel: PlantViewModel, onAdd: () -> Unit, onSettings: ()
                                 )
                             }
                             items(plants, key = { "${it.row}:${it.name}" }) { plant ->
-                                PlantCard(plant, today, showRoom = false, viewModel)
+                                PlantCard(plant, today, showRoom = false, viewModel, onOpen)
                             }
                         }
                     }
@@ -181,7 +181,7 @@ fun PlantListScreen(viewModel: PlantViewModel, onAdd: () -> Unit, onSettings: ()
                     }
                     LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(sorted, key = { "${it.row}:${it.name}" }) { plant ->
-                            PlantCard(plant, today, showRoom = true, viewModel)
+                            PlantCard(plant, today, showRoom = true, viewModel, onOpen)
                         }
                     }
                 }
@@ -194,20 +194,19 @@ fun PlantListScreen(viewModel: PlantViewModel, onAdd: () -> Unit, onSettings: ()
 private fun waterComparator(today: LocalDate) =
     compareByDescending<Plant> { it.waterOverdueDays(today) ?: Long.MIN_VALUE }.thenBy { it.name.lowercase() }
 
-private val DATE_FMT = DateTimeFormatter.ofPattern("MMM d, yyyy")
+internal val DATE_FMT = DateTimeFormatter.ofPattern("MMM d, yyyy")
 
 @Composable
-private fun PlantCard(plant: Plant, today: LocalDate, showRoom: Boolean, viewModel: PlantViewModel) {
-    var expanded by rememberSaveable(plant.row, plant.name) { mutableStateOf(false) }
+private fun PlantCard(plant: Plant, today: LocalDate, showRoom: Boolean, viewModel: PlantViewModel, onOpen: (Plant) -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().animateContentSize().clickable { expanded = !expanded },
+        modifier = Modifier.fillMaxWidth().clickable { onOpen(plant) },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(Modifier.padding(14.dp)) {
             Text(
                 plant.name,
                 style = MaterialTheme.typography.titleMedium,
-                maxLines = if (expanded) 4 else 2,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (showRoom && plant.room.isNotBlank()) {
@@ -219,40 +218,33 @@ private fun PlantCard(plant: Plant, today: LocalDate, showRoom: Boolean, viewMod
             val (fertText, fertColor) = fertilizerStatus(plant, today)
             StatusLine(Icons.Outlined.Spa, fertText, fertColor)
 
-            if (expanded) {
-                Spacer(Modifier.height(8.dp))
-                Detail("Last watered", plant.lastWatered?.format(DATE_FMT) ?: "—")
-                Detail("Water every", plant.waterIntervalDays?.let { "$it days" } ?: "—")
-                if (plant.waterInstructions.isNotBlank()) Detail("Watering", plant.waterInstructions)
-                Detail("Last fertilized", plant.lastFertilized?.format(DATE_FMT) ?: "—")
-                plant.fertilizerSchedule.intervalDays?.let {
-                    Detail("Fertilize every", "$it days" + if (plant.fertilizerSchedule.intervalGuessed) " (estimated from instructions)" else "")
-                }
-                if (plant.fertilizerInstructions.isNotBlank()) Detail("Fertilizing", plant.fertilizerInstructions)
-                Detail("Sheet row", plant.row.toString())
-            }
-
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                val wateredToday = plant.lastWatered == today
-                FilledTonalButton(onClick = { viewModel.markWatered(plant) }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Outlined.WaterDrop, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (wateredToday) "Watered ✓" else "Watered")
-                }
-                val fertilizedToday = plant.lastFertilized == today
-                OutlinedButton(onClick = { viewModel.markFertilized(plant) }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Outlined.Spa, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (fertilizedToday) "Fertilized ✓" else "Fertilized")
-                }
-            }
+            CareButtons(plant, today, viewModel)
+        }
+    }
+}
+
+/** The one-tap Watered / Fertilized buttons. */
+@Composable
+internal fun CareButtons(plant: Plant, today: LocalDate, viewModel: PlantViewModel) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        val wateredToday = plant.lastWatered == today
+        FilledTonalButton(onClick = { viewModel.markWatered(plant) }, modifier = Modifier.weight(1f)) {
+            Icon(Icons.Outlined.WaterDrop, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (wateredToday) "Watered ✓" else "Watered")
+        }
+        val fertilizedToday = plant.lastFertilized == today
+        OutlinedButton(onClick = { viewModel.markFertilized(plant) }, modifier = Modifier.weight(1f)) {
+            Icon(Icons.Outlined.Spa, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (fertilizedToday) "Fertilized ✓" else "Fertilized")
         }
     }
 }
 
 @Composable
-private fun StatusLine(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, color: Color) {
+internal fun StatusLine(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
         Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(6.dp))
@@ -261,7 +253,7 @@ private fun StatusLine(icon: androidx.compose.ui.graphics.vector.ImageVector, te
 }
 
 @Composable
-private fun Detail(label: String, value: String) {
+internal fun Detail(label: String, value: String) {
     Row(Modifier.padding(vertical = 2.dp)) {
         Text("$label: ", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
         Text(value, style = MaterialTheme.typography.bodySmall)
@@ -273,7 +265,7 @@ private val DueSoon = Color(0xFFEF6C00)
 private val Fine = Color(0xFF2E7D32)
 
 @Composable
-private fun waterStatus(plant: Plant, today: LocalDate): Pair<String, Color> {
+internal fun waterStatus(plant: Plant, today: LocalDate): Pair<String, Color> {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val overdue = plant.waterOverdueDays(today)
     return when {
@@ -287,7 +279,7 @@ private fun waterStatus(plant: Plant, today: LocalDate): Pair<String, Color> {
 }
 
 @Composable
-private fun fertilizerStatus(plant: Plant, today: LocalDate): Pair<String, Color> {
+internal fun fertilizerStatus(plant: Plant, today: LocalDate): Pair<String, Color> {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     return when (val s = plant.fertilizerStatus(today)) {
         FertilizerStatus.NotTracked -> "No fertilizer schedule" to muted

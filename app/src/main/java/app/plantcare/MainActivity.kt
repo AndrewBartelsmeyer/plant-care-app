@@ -13,6 +13,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,6 +22,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import android.os.Build
 import app.plantcare.ui.AddPlantScreen
+import app.plantcare.ui.EditPlantScreen
+import app.plantcare.ui.PlantDetailScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.plantcare.ui.PlantListScreen
 import app.plantcare.ui.SettingsScreen
 
@@ -36,13 +40,28 @@ class MainActivity : ComponentActivity() {
             PlantTheme {
                 val firstScreen = if (viewModel.state.value.settings.isSheetConfigured) Screen.LIST else Screen.SETTINGS
                 var screen by rememberSaveable { mutableStateOf(firstScreen) }
-                BackHandler(enabled = screen != Screen.LIST) { screen = Screen.LIST }
+                BackHandler(enabled = screen != Screen.LIST) {
+                    screen = if (screen == Screen.EDIT) Screen.DETAIL else Screen.LIST
+                }
                 when (screen) {
                     Screen.LIST -> PlantListScreen(
                         viewModel = viewModel,
                         onAdd = { screen = Screen.ADD },
                         onSettings = { screen = Screen.SETTINGS },
+                        onOpen = { viewModel.select(it); screen = Screen.DETAIL },
                     )
+                    Screen.DETAIL -> PlantDetailScreen(
+                        viewModel = viewModel,
+                        onBack = { screen = Screen.LIST },
+                        onEdit = { screen = Screen.EDIT },
+                    )
+                    Screen.EDIT -> {
+                        val st by viewModel.state.collectAsStateWithLifecycle()
+                        val key by viewModel.selected.collectAsStateWithLifecycle()
+                        val plant = viewModel.findSelected(st.plants, key)
+                        if (plant == null) LaunchedEffect(Unit) { screen = Screen.LIST }
+                        else EditPlantScreen(viewModel = viewModel, plant = plant, onDone = { screen = Screen.DETAIL })
+                    }
                     Screen.ADD -> AddPlantScreen(viewModel = viewModel, onDone = { screen = Screen.LIST })
                     Screen.SETTINGS -> SettingsScreen(viewModel = viewModel, onDone = { screen = Screen.LIST })
                 }
@@ -61,7 +80,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-enum class Screen { LIST, ADD, SETTINGS }
+enum class Screen { LIST, ADD, SETTINGS, DETAIL, EDIT }
 
 @Composable
 fun PlantTheme(content: @Composable () -> Unit) {

@@ -6,6 +6,8 @@ An Android app for a plant-care Google Sheet. The sheet stays the source of trut
 
 - **Sort** by watering urgency (days past due, negative = not due yet), by room (grouped), or by fertilizer need.
 - **One-tap "Watered" / "Fertilized"** buttons set the last-watered / last-fertilized date to today, with Undo.
+- **Plant details and editing.** Tap a plant to see its photo and full details. Tap the pencil icon to edit any field, including picking any past date for last watered or last fertilized.
+- **Photos.** Take a photo or pick one from your gallery on a plant's detail screen. It's saved to a "Plant Care Photos" folder in your Google Drive, and its link goes in a "Photo" column in the sheet (added automatically the first time). Photos only appear on the detail screen, not in the list.
 - **Add plants** with care values suggested by Claude (Claude Haiku 5.5, for speed) after you type the plant's name. The suggestions follow the style of your existing rows, and they never overwrite a field you've typed in.
 - **Two-way sync.** The app reloads the sheet when it opens, every 60 seconds while it's on screen, and when you pull down to refresh. Every button press writes to the sheet straight away. Before each write the app checks that the row still holds the same plant, so sorting or inserting rows in Sheets won't make it update the wrong plant.
 
@@ -24,6 +26,7 @@ Columns are found by their header text, so you can reorder them:
 | `Fertilizer instructions` | Shown in the details; also used to estimate fertilizer timing |
 | `Last fertilized` | Set by the Fertilized button |
 | `Fertilizer interval` *(optional)* | Exact days between feedings |
+| `Photo` *(added by the app)* | Google Drive link to the plant's photo |
 
 **Fertilizer need.** Your sheet has no fertilizer interval column right now, so the app estimates one from the instructions text ("Monthly" = 30 days, "Every 1–2 months" = 30, "Once in spring + once in summer" = 90). It also reads the growing season: in December, "spring & summer only" or "May–September" plants show as *off-season* and sort to the bottom. Estimated values are marked "(est.)". For exact control, tap **Settings → Add "Fertilizer interval" column**. That adds the header in the first empty column; then fill in day counts in Sheets.
 
@@ -34,7 +37,7 @@ Columns are found by their header text, so you can reorder them:
 The app signs in with your Google account to read and write the sheet. Google requires an OAuth client for this:
 
 1. Go to <https://console.cloud.google.com/> and create a project (e.g. "Plant Care").
-2. **APIs & Services → Library** → enable **Google Sheets API**.
+2. **APIs & Services → Library** → enable **Google Sheets API** and **Google Drive API** (for photos).
 3. **APIs & Services → OAuth consent screen**: choose *External*, fill in the app name and your email. Leave it in *Testing* and add your Google account under **Test users**.
 4. **APIs & Services → Credentials → Create credentials → OAuth client ID** → type **Android**:
    - Package name: `app.plantcare`

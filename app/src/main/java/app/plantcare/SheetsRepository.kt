@@ -35,6 +35,7 @@ data class ColumnMap(
     val fertilizerInstructions: Int?,
     val lastFertilized: Int?,
     val fertilizerInterval: Int?,
+    val photo: Int?,
     /** First column with no header and no data in any row (where a new column can go). */
     val firstFreeColumn: Int,
 ) {
@@ -58,6 +59,7 @@ data class ColumnMap(
                 fertilizerInstructions = find({ fert(it) && it.contains("instruction") }),
                 lastFertilized = find({ it.contains("last fertili") }),
                 fertilizerInterval = find({ fert(it) && (it.contains("interval") || it.contains("frequency")) }),
+                photo = find({ it.startsWith("photo") || it.startsWith("picture") || it == "image" }),
                 firstFreeColumn = widest,
             )
         }
@@ -71,8 +73,8 @@ data class SheetSnapshot(
     val lastUsedRow: Int,
 )
 
-/** Fields for a new plant row. */
-data class NewPlant(
+/** The editable fields of a plant (used for adding and editing). */
+data class PlantFields(
     val name: String,
     val room: String,
     val lastWatered: LocalDate?,
@@ -132,6 +134,7 @@ class SheetsRepository(
                 fertilizerInstructions = r.str(cols.fertilizerInstructions).trim(),
                 lastFertilized = r.date(cols.lastFertilized),
                 fertilizerIntervalDays = r.int(cols.fertilizerInterval),
+                photo = r.str(cols.photo).trim(),
             )
         }
         SheetSnapshot(plants, cols, lastUsed)
@@ -148,14 +151,60 @@ class SheetsRepository(
         return row
     }
 
-    suspend fun setNumber(plant: Plant, columns: ColumnMap, column: Int, value: Int?): Int {
+    /** Writes only the fields that differ between [plant] and [fields]. Returns the row written. */
+    suspend fun updatePlant(plant: Plant, columns: ColumnMap, fields: PlantFields): Int {
+        val c = columns
+        val old = plant.toFields()
+        val cells = mutableMapOf<Int, String>()
+        fun text(col: Int?, before: String, after: String) {
+            if (col != null && before.trim() != after.trim()) cells[col] = after.safeText() ?: ""
+        }
+        fun num(col: Int?, before: Int?, after: Int?) {
+            if (col != null && before != after) cells[col] = after?.toString() ?: ""
+        }
+        fun date(col: Int?, before: LocalDate?, after: LocalDate?) {
+            if (col != null && before != after) cells[col] = after?.let { ISO.format(it) } ?: ""
+        }
+        text(c.name, old.name, fields.name)
+        text(c.room, old.room, fields.room)
+        date(c.lastWatered, old.lastWatered, fields.lastWatered)
+        text(c.waterInstructions, old.waterInstructions, fields.waterInstructions)
+        num(c.waterInterval, old.waterIntervalDays, fields.waterIntervalDays)
+        text(c.fertilizerInstructions, old.fertilizerInstructions, fields.fertilizerInstructions)
+        date(c.lastFertilized, old.lastFertilized, fields.lastFertilized)
+        num(c.fertilizerInterval, old.fertilizerIntervalDays, fields.fertilizerIntervalDays)
+        if (cells.isEmpty()) return plant.row
+        return updateCells(plant, columns, cells)
+    }
+
+    /** Sets the plant's Photo cell to [link] ("" clears it), adding a "Photo" column if needed. */
+    suspend fun setPhoto(plant: Plant, link: String): Int {
+        var columns = load().columns
+        val col = columns.photo ?: run {
+            val free = columns.firstFreeColumn
+            writeCell(1, free, "Photo")
+            columns = columns.copy(photo = free)
+            free
+        }
+        return updateCells(plant, columns, mapOf(col to link))
+    }
+
+    /** Writes several cells on the plant's row in one request, after verifying the row. */
+    private suspend fun updateCells(plant: Plant, columns: ColumnMap, cells: Map<Int, String>): Int {
         val row = resolveRow(plant, columns)
-        writeCell(row, column, value?.toString() ?: "")
+        val data = JSONArray()
+        cells.forEach { (col, v) ->
+            data.put(JSONObject()
+                .put("range", a1("${colLetter(col)}$row"))
+                .put("majorDimension", "ROWS")
+                .put("values", JSONArray().put(JSONArray().put(v))))
+        }
+        batchUpdate(data)
         return row
     }
 
     /** Appends a new plant in the first empty row, following the sheet's existing layout. */
-    suspend fun addPlant(p: NewPlant): Int {
+    suspend fun addPlant(p: PlantFields): Int {
         val snap = load()
         val c = snap.columns
         val row = snap.lastUsedRow + 1

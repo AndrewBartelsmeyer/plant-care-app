@@ -70,6 +70,9 @@ dependencies {
     // HTTP for the Sheets REST API
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
+    // Reading photo orientation before upload
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+
     // Claude
     implementation("com.anthropic:anthropic-java:3.16.0")
 }

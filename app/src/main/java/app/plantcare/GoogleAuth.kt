@@ -44,7 +44,7 @@ class GoogleAuth(private val activity: ComponentActivity) : TokenProvider {
         cached?.let { (token, expires) -> if (!forceRefresh && now < expires) return token }
 
         val request = AuthorizationRequest.builder()
-            .setRequestedScopes(listOf(Scope(SHEETS_SCOPE)))
+            .setRequestedScopes(listOf(Scope(SHEETS_SCOPE), Scope(DRIVE_FILE_SCOPE)))
             .build()
         val result = client.authorize(request).await()
         val token = if (result.hasResolution()) {
@@ -62,5 +62,7 @@ class GoogleAuth(private val activity: ComponentActivity) : TokenProvider {
 
     companion object {
         const val SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets"
+        /** Only files this app creates (the plant photos). */
+        const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
     }
 }
