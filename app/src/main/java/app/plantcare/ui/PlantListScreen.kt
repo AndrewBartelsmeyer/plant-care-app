@@ -2,9 +2,11 @@ package app.plantcare.ui
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -62,6 +64,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -269,20 +275,28 @@ private fun PlantCard(plant: Plant, today: LocalDate, showRoom: Boolean, viewMod
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(Modifier.padding(14.dp)) {
-            Text(
-                plant.name,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (showRoom && plant.room.isNotBlank()) {
-                Text(plant.room, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row {
+                plant.photoFileId?.let { fileId ->
+                    Thumbnail(fileId, viewModel)
+                    Spacer(Modifier.width(12.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        plant.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (showRoom && plant.room.isNotBlank()) {
+                        Text(plant.room, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    val (waterText, waterColor) = waterStatus(plant, today)
+                    StatusLine(Icons.Outlined.WaterDrop, waterText, waterColor)
+                    val (fertText, fertColor) = fertilizerStatus(plant, today)
+                    StatusLine(Icons.Outlined.Spa, fertText, fertColor)
+                }
             }
-            Spacer(Modifier.height(8.dp))
-            val (waterText, waterColor) = waterStatus(plant, today)
-            StatusLine(Icons.Outlined.WaterDrop, waterText, waterColor)
-            val (fertText, fertColor) = fertilizerStatus(plant, today)
-            StatusLine(Icons.Outlined.Spa, fertText, fertColor)
 
             Spacer(Modifier.height(10.dp))
             CareButtons(plant, today, viewModel)
@@ -364,3 +378,30 @@ internal fun fertilizerStatus(plant: Plant, today: LocalDate): Pair<String, Colo
 }
 
 private fun days(n: Long) = if (n == 1L) "1 day" else "$n days"
+
+private val THUMB_SIZE = 64.dp
+
+/** A small rounded photo; shows a plain tile while it loads or if it can't be loaded. */
+@Composable
+private fun Thumbnail(fileId: String, viewModel: PlantViewModel) {
+    val px = with(LocalDensity.current) { THUMB_SIZE.roundToPx() }
+    var bitmap by remember(fileId) { mutableStateOf(viewModel.cachedThumbnail(fileId)) }
+    LaunchedEffect(fileId) {
+        if (bitmap == null) bitmap = viewModel.thumbnail(fileId, px)
+    }
+    Box(
+        Modifier
+            .size(THUMB_SIZE)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+    ) {
+        bitmap?.let {
+            Image(
+                it.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}

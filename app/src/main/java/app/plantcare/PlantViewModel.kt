@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 
@@ -179,6 +180,35 @@ class PlantViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     suspend fun loadPhoto(fileId: String): ByteArray =
         drive?.download(fileId) ?: throw SheetsException("Not signed in")
+
+    // Small decoded photos for the list, kept in memory; the full JPEGs are cached on disk.
+    private val thumbs = android.util.LruCache<String, android.graphics.Bitmap>(120)
+    private val thumbDownloads = kotlinx.coroutines.sync.Semaphore(3)
+
+    fun cachedThumbnail(fileId: String): android.graphics.Bitmap? = thumbs.get(fileId)
+
+    /** A list-sized version of the photo, or null if it can't be loaded. */
+    suspend fun thumbnail(fileId: String, maxPx: Int): android.graphics.Bitmap? {
+        thumbs.get(fileId)?.let { return it }
+        val d = drive ?: return null
+        val bytes = try {
+            thumbDownloads.withPermit { d.download(fileId) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return null
+        }
+        val bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxPx) sample *= 2
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+                android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: return null
+        thumbs.put(fileId, bmp)
+        return bmp
+    }
 
     fun messageShown() { _messages.value = null }
 
