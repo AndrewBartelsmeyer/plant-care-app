@@ -61,7 +61,19 @@ In the app's Settings, choose **Claude** or **Gemini** under "AI suggestions" an
 1. Install [Android Studio](https://developer.android.com/studio) and open this folder.
 2. Enable developer mode and USB debugging on your phone, plug it in, and press **Run**.
 
-The GitHub Actions workflow also builds a debug APK on every push (see the run's artifacts). A CI build is signed with a throwaway key, so Google sign-in won't work with it unless you add your debug keystore as the `DEBUG_KEYSTORE_BASE64` repository secret (`[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.android\debug.keystore"))`).
+### Installing updates without a cable
+
+Every push to `main` is built by GitHub Actions. Once the `DEBUG_KEYSTORE_BASE64` repository secret holds your debug keystore, each build is also published on the repository's **Releases** page as `plant-care-1.0.N.apk`, signed with your key, so Google sign-in works and it installs over your current copy. On the phone, open the Releases page, tap the newest APK, and install it (Samsung: turn Auto Blocker off first).
+
+To add the secret, copy the keystore as base64 in PowerShell:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.android\debug.keystore")) | Set-Clipboard
+```
+
+Then go to GitHub → the repository → **Settings → Secrets and variables → Actions → New repository secret**, name it `DEBUG_KEYSTORE_BASE64`, and paste.
+
+The version number is the commit count, so builds from Android Studio and from GitHub always install over older ones.
 
 ### 4. First run
 

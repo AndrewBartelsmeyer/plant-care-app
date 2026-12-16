@@ -4,6 +4,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Version = number of commits, so every build from a newer commit can install over an
+// older one — whether it was built in Android Studio or by GitHub Actions.
+val commitCount: Int = runCatching {
+    providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }
+        .standardOutput.asText.get().trim().toInt()
+}.getOrDefault(1)
+
 android {
     namespace = "app.plantcare"
     compileSdk = 35
@@ -12,8 +19,8 @@ android {
         applicationId = "app.plantcare"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = commitCount
+        versionName = "1.0.$commitCount"
     }
 
     buildTypes {
