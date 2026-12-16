@@ -27,6 +27,8 @@ data class UiState(
     val plants: List<Plant> = emptyList(),
     val columns: ColumnMap? = null,
     val sort: SortMode = SortMode.WATER,
+    /** Room keys (lowercase) in the order the user chose. Stored on this phone only. */
+    val roomOrder: List<String> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
     val lastSynced: Long? = null,
@@ -37,7 +39,9 @@ data class UserMessage(val text: String, val undo: (() -> Unit)? = null)
 
 class PlantViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
     private val settingsStore = SettingsStore(app)
-    private val _state = MutableStateFlow(UiState(settingsStore.load()))
+    private val layoutPrefs = app.getSharedPreferences("layout", android.content.Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(UiState(settingsStore.load(), roomOrder = loadRoomOrder(),
+        sort = runCatching { SortMode.valueOf(layoutPrefs.getString(KEY_SORT, null) ?: "") }.getOrDefault(SortMode.WATER)))
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private val _messages = MutableStateFlow<UserMessage?>(null)
@@ -178,7 +182,10 @@ class PlantViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     fun messageShown() { _messages.value = null }
 
-    fun setSort(mode: SortMode) = _state.update { it.copy(sort = mode) }
+    fun setSort(mode: SortMode) {
+        layoutPrefs.edit().putString(KEY_SORT, mode.name).apply()
+        _state.update { it.copy(sort = mode) }
+    }
 
     fun saveSettings(s: AppSettings) {
         settingsStore.save(s)
@@ -286,9 +293,28 @@ class PlantViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     // ---- Add plant ----
 
+    /** Room names in the user's order (rooms not yet ordered go last, A–Z). */
     val rooms: List<String>
-        get() = _state.value.plants.map { it.room.trim() }.filter { it.isNotEmpty() }
-            .distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+        get() = roomGroups(_state.value).mapNotNull { (_, list) -> list.first().room.trim().ifEmpty { null } }
+
+    /** Plants grouped by room, in the user's room order, with "No room" last. */
+    fun roomGroups(s: UiState): List<Pair<String, List<Plant>>> {
+        val rank = s.roomOrder.withIndex().associate { (i, key) -> key to i }
+        return s.plants.groupBy { it.room.trim().lowercase() }.entries
+            .sortedWith(compareBy<Map.Entry<String, List<Plant>>>({ it.key.isEmpty() }, { rank[it.key] ?: Int.MAX_VALUE }, { it.key }))
+            .map { (_, list) -> list.first().room.trim().ifEmpty { "No room" } to list }
+    }
+
+    /** Saves a new room order on this phone. Rooms not in [rooms] keep their old place after these. */
+    fun setRoomOrder(rooms: List<String>) {
+        val keys = rooms.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+        val order = keys + _state.value.roomOrder.filter { it !in keys }
+        layoutPrefs.edit().putString(KEY_ROOM_ORDER, order.joinToString("\n")).apply()
+        _state.update { it.copy(roomOrder = order) }
+    }
+
+    private fun loadRoomOrder(): List<String> =
+        layoutPrefs.getString(KEY_ROOM_ORDER, null)?.split("\n")?.filter { it.isNotBlank() } ?: emptyList()
 
     /** True when the chosen AI provider has a key. */
     val hasAiKey get() = _state.value.settings.activeAiKey.isNotBlank()
@@ -358,6 +384,8 @@ class PlantViewModel(app: Application, private val saved: SavedStateHandle) : An
         private const val POLL_INTERVAL_MS = 60_000L
         private const val KEY_SEL_ROW = "selected_row"
         private const val KEY_SEL_NAME = "selected_name"
+        private const val KEY_ROOM_ORDER = "room_order"
+        private const val KEY_SORT = "sort"
     }
 }
 

@@ -12,18 +12,25 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,6 +55,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -68,13 +76,26 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun PlantListScreen(viewModel: PlantViewModel, onAdd: () -> Unit, onSettings: () -> Unit, onOpen: (Plant) -> Unit) {
+fun PlantListScreen(
+    viewModel: PlantViewModel,
+    onAdd: () -> Unit,
+    onSettings: () -> Unit,
+    onOpen: (Plant) -> Unit,
+    roomListState: LazyListState,
+    flatListState: LazyListState,
+    /** False while a pop-up covers the list; the pop-up shows messages then. */
+    active: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val message by viewModel.messages.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val today = LocalDate.now()
 
-    LaunchedEffect(message) {
+    var reorderingRooms by remember { mutableStateOf(false) }
+
+    LaunchedEffect(message, active) {
+        if (!active) return@LaunchedEffect
         val m = message ?: return@LaunchedEffect
         viewModel.messageShown()
         val result = snackbar.showSnackbar(
@@ -86,6 +107,7 @@ fun PlantListScreen(viewModel: PlantViewModel, onAdd: () -> Unit, onSettings: ()
     }
 
     Scaffold(
+        modifier = modifier,
         topBar = {
             TopAppBar(
                 title = {
@@ -102,6 +124,9 @@ fun PlantListScreen(viewModel: PlantViewModel, onAdd: () -> Unit, onSettings: ()
                     }
                 },
                 actions = {
+                    if (state.sort == SortMode.ROOM) {
+                        IconButton(onClick = { reorderingRooms = true }) { Icon(Icons.Filled.SwapVert, "Reorder rooms") }
+                    }
                     IconButton(onClick = { viewModel.refresh() }) { Icon(Icons.Filled.Refresh, "Refresh from sheet") }
                     IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Settings") }
                 },
@@ -149,12 +174,9 @@ fun PlantListScreen(viewModel: PlantViewModel, onAdd: () -> Unit, onSettings: ()
             ) {
                 val contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp)
                 if (state.sort == SortMode.ROOM) {
-                    val groups = state.plants
-                        .groupBy { it.room.trim().lowercase() }
-                        .toSortedMap()
-                        .values
-                        .map { list -> list.first().room.trim().ifEmpty { "No room" } to list.sortedWith(waterComparator(today)) }
-                    LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val groups = viewModel.roomGroups(state)
+                        .map { (room, list) -> room to list.sortedWith(waterComparator(today)) }
+                    LazyColumn(state = roomListState, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         groups.forEach { (room, plants) ->
                             stickyHeader(key = "room:$room") {
                                 Text(
@@ -179,7 +201,7 @@ fun PlantListScreen(viewModel: PlantViewModel, onAdd: () -> Unit, onSettings: ()
                         )
                         else -> state.plants.sortedWith(waterComparator(today))
                     }
-                    LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(state = flatListState, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(sorted, key = { "${it.row}:${it.name}" }) { plant ->
                             PlantCard(plant, today, showRoom = true, viewModel, onOpen)
                         }
@@ -187,6 +209,52 @@ fun PlantListScreen(viewModel: PlantViewModel, onAdd: () -> Unit, onSettings: ()
                 }
             }
         }
+    }
+
+    if (reorderingRooms) {
+        RoomOrderDialog(
+            rooms = viewModel.rooms,
+            onSave = { viewModel.setRoomOrder(it); reorderingRooms = false },
+            onDismiss = { reorderingRooms = false },
+        )
+    }
+}
+
+/** Lets the user move rooms up and down; the order is saved on this phone. */
+@Composable
+private fun RoomOrderDialog(rooms: List<String>, onSave: (List<String>) -> Unit, onDismiss: () -> Unit) {
+    val order = remember { mutableStateListOf(*rooms.toTypedArray()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Reorder rooms") },
+        text = {
+            if (order.isEmpty()) {
+                Text("No rooms yet. Add a room to a plant first.")
+            } else {
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    itemsIndexed(order, key = { _, room -> room }) { i, room ->
+                        Row(
+                            Modifier.fillMaxWidth().animateItem(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(room, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                            IconButton(
+                                onClick = { order.add(i - 1, order.removeAt(i)) },
+                                enabled = i > 0,
+                            ) { Icon(Icons.Filled.KeyboardArrowUp, "Move $room up") }
+                            IconButton(
+                                onClick = { order.add(i + 1, order.removeAt(i)) },
+                                enabled = i < order.lastIndex,
+                            ) { Icon(Icons.Filled.KeyboardArrowDown, "Move $room down") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(order.toList()) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
     }
 }
 

@@ -6,7 +6,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -26,6 +33,7 @@ import app.plantcare.ui.EditPlantScreen
 import app.plantcare.ui.PlantDetailScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.plantcare.ui.PlantListScreen
+import app.plantcare.ui.PlantPopup
 import app.plantcare.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
@@ -43,24 +51,43 @@ class MainActivity : ComponentActivity() {
                 BackHandler(enabled = screen != Screen.LIST) {
                     screen = if (screen == Screen.EDIT) Screen.DETAIL else Screen.LIST
                 }
+                // Kept here so the list keeps its scroll position while other screens are open.
+                val roomListState = rememberLazyListState()
+                val flatListState = rememberLazyListState()
+
                 when (screen) {
-                    Screen.LIST -> PlantListScreen(
-                        viewModel = viewModel,
-                        onAdd = { screen = Screen.ADD },
-                        onSettings = { screen = Screen.SETTINGS },
-                        onOpen = { viewModel.select(it); screen = Screen.DETAIL },
-                    )
-                    Screen.DETAIL -> PlantDetailScreen(
-                        viewModel = viewModel,
-                        onBack = { screen = Screen.LIST },
-                        onEdit = { screen = Screen.EDIT },
-                    )
-                    Screen.EDIT -> {
-                        val st by viewModel.state.collectAsStateWithLifecycle()
-                        val key by viewModel.selected.collectAsStateWithLifecycle()
-                        val plant = viewModel.findSelected(st.plants, key)
-                        if (plant == null) LaunchedEffect(Unit) { screen = Screen.LIST }
-                        else EditPlantScreen(viewModel = viewModel, plant = plant, onDone = { screen = Screen.DETAIL })
+                    Screen.LIST, Screen.DETAIL, Screen.EDIT -> Box(Modifier.fillMaxSize()) {
+                        val popupOpen = screen != Screen.LIST
+                        val blur by animateDpAsState(if (popupOpen) 10.dp else 0.dp, label = "listBlur")
+                        PlantListScreen(
+                            viewModel = viewModel,
+                            onAdd = { screen = Screen.ADD },
+                            onSettings = { screen = Screen.SETTINGS },
+                            onOpen = { viewModel.select(it); screen = Screen.DETAIL },
+                            roomListState = roomListState,
+                            flatListState = flatListState,
+                            active = !popupOpen,
+                            modifier = Modifier.blur(blur),
+                        )
+                        PlantPopup(
+                            visible = popupOpen,
+                            // Tapping outside closes the details, but never discards unsaved edits.
+                            onDismiss = if (screen == Screen.DETAIL) ({ screen = Screen.LIST }) else null,
+                        ) {
+                            if (screen == Screen.EDIT) {
+                                val st by viewModel.state.collectAsStateWithLifecycle()
+                                val key by viewModel.selected.collectAsStateWithLifecycle()
+                                val plant = viewModel.findSelected(st.plants, key)
+                                if (plant == null) LaunchedEffect(Unit) { screen = Screen.LIST }
+                                else EditPlantScreen(viewModel = viewModel, plant = plant, onDone = { screen = Screen.DETAIL })
+                            } else {
+                                PlantDetailScreen(
+                                    viewModel = viewModel,
+                                    onBack = { screen = Screen.LIST },
+                                    onEdit = { screen = Screen.EDIT },
+                                )
+                            }
+                        }
                     }
                     Screen.ADD -> AddPlantScreen(viewModel = viewModel, onDone = { screen = Screen.LIST })
                     Screen.SETTINGS -> SettingsScreen(viewModel = viewModel, onDone = { screen = Screen.LIST })
