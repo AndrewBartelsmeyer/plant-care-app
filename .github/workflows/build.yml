@@ -35,8 +35,13 @@ jobs:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         if: env.DEBUG_KEYSTORE_BASE64 != ''
         run: |
-          mkdir -p ~/.android
-          echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
+          KS="$RUNNER_TEMP/debug.keystore"
+          echo "$DEBUG_KEYSTORE_BASE64" | tr -d " \r\n" | base64 -d > "$KS"
+          SHA1=$(keytool -list -v -keystore "$KS" -storepass android -alias androiddebugkey | grep -m1 "SHA1:" | sed "s/.*SHA1: *//" | tr -d ":" | tr "A-F" "a-f")
+          if [ -z "$SHA1" ]; then echo "::error::DEBUG_KEYSTORE_BASE64 is not a readable debug keystore"; exit 1; fi
+          echo "::notice::Signing key SHA-1 from DEBUG_KEYSTORE_BASE64: $SHA1"
+          echo "DEBUG_KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
+          echo "sha1=$SHA1" >> "$GITHUB_OUTPUT"
           echo "installed=true" >> "$GITHUB_OUTPUT"
 
       - name: Build
@@ -49,6 +54,17 @@ jobs:
 
       # Only publish when the APK is signed with your key; a throwaway-signed APK
       # couldn't sign in to Google or install over your copy.
+      - name: Check the APK is signed with your key
+        if: steps.keystore.outputs.installed == 'true'
+        run: |
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          GOT=$("$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | grep -m1 "SHA-1 digest" | sed "s/.*: //")
+          echo "::notice::APK signed with SHA-1: $GOT"
+          if [ "$GOT" != "${{ steps.keystore.outputs.sha1 }}" ]; then
+            echo "::error::APK signature ($GOT) does not match DEBUG_KEYSTORE_BASE64 (${{ steps.keystore.outputs.sha1 }}); not publishing"
+            exit 1
+          fi
+
       - name: Publish release
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.keystore.outputs.installed == 'true'
         env:

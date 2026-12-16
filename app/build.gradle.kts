@@ -23,6 +23,14 @@ android {
         versionName = "1.0.$commitCount"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            // CI points this at your own debug keystore, so its APKs carry the same
+            // signature as the ones Android Studio installs. Locally it's unset.
+            System.getenv("DEBUG_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }?.let { storeFile = file(it) }
+        }
+    }
+
     buildTypes {
         release {
             // Jackson (used by the Anthropic SDK) relies on reflection; keep R8 off for a personal app.
