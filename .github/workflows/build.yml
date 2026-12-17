@@ -3,6 +3,8 @@ name: Build APK
 on:
   push:
     branches: [main]
+    # Web-only changes don't need a new Android build.
+    paths-ignore: ["web/**", ".github/workflows/pages.yml"]
   pull_request:
   workflow_dispatch:
 

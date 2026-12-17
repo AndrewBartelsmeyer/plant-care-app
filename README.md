@@ -84,6 +84,26 @@ On the Settings screen:
 
 Tap Save, pick your Google account, and allow Sheets access.
 
+## Web app (iPad, or any browser)
+
+The `web/` folder is the same app as a web page, laid out for iPad: the plant list on the left and the open plant on the right (on a phone-width screen, details pop up over the blurred list). It uses the same sheet, the same Drive photos, and the same Claude or Gemini suggestions, and needs no Apple account. GitHub Pages publishes it on every push that changes `web/`, at `https://<your-github-user>.github.io/plant-care-app/`.
+
+One-time setup:
+
+1. **Turn on GitHub Pages:** repository **Settings → Pages → Source: GitHub Actions**. Then **Actions → Publish web app → Run workflow**.
+2. **Add a web sign-in client** in the same Google Cloud project: **APIs & Services → Credentials → Create credentials → OAuth client ID → Web application**.
+   - Authorized JavaScript origins: `https://<your-github-user>.github.io`
+   - Authorized redirect URIs: `https://<your-github-user>.github.io/plant-care-app/` (with the trailing slash)
+3. On the iPad, open the page in Safari, tap **Share → Add to Home Screen**, and open it from the new icon.
+4. In the app's **Settings**, paste the web client ID, the spreadsheet URL, and an AI key if you want suggestions. Everything is stored in that browser only.
+
+Notes:
+
+- Google gives web pages a one-hour sign-in. When it runs out, the app quietly reconnects the next time you open it; if Google needs you to confirm, tap **Reconnect**.
+- A Gemini key restricted to Android apps won't work here. Create a second key restricted to **Websites** with `https://<your-github-user>.github.io/*`, or use Claude.
+- Open the page with `?demo` to try it with sample plants and no Google account.
+- The web app is plain HTML, CSS and JavaScript with no build step; to try changes locally, serve the `web/` folder with any static web server.
+
 ## Project layout
 
 ```

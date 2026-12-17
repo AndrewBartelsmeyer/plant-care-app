@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src https://sheets.googleapis.com https://www.googleapis.com https://api.anthropic.com https://generativelanguage.googleapis.com; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Plant Care</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Plant Care">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#f4f7f2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121612" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <div class="app">
+    <section class="list-pane" id="listPane">
+      <header class="bar">
+        <div class="titles">
+          <h1>Plants</h1>
+          <div class="sub" id="summary"></div>
+        </div>
+        <div class="actions">
+          <button class="icon" id="reorderBtn" type="button" title="Reorder rooms" aria-label="Reorder rooms" hidden>⇅</button>
+          <button class="icon" id="refreshBtn" type="button" title="Refresh from sheet" aria-label="Refresh from sheet">↻</button>
+          <button class="icon" id="settingsBtn" type="button" title="Settings" aria-label="Settings">⚙︎</button>
+        </div>
+      </header>
+      <div class="segmented" id="sortBar" role="group" aria-label="Sort by">
+        <button type="button" data-sort="water">Water</button>
+        <button type="button" data-sort="room">Room</button>
+        <button type="button" data-sort="fert">Fertilizer</button>
+      </div>
+      <div id="banner" class="banner" hidden></div>
+      <div id="list" class="list" aria-live="polite"></div>
+      <button class="fab" id="addBtn" type="button">＋ Add plant</button>
+    </section>
+    <div class="backdrop" id="backdrop"></div>
+    <section class="side-pane" id="sidePane" aria-live="polite"></section>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <dialog id="roomsDialog" class="dialog"></dialog>
+  <noscript>Plant Care needs JavaScript.</noscript>
+</body>
+</html>
