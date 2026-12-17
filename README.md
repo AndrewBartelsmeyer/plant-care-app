@@ -54,7 +54,7 @@ You don't need to copy a client ID into the app. Google matches the app by its p
 In the app's Settings, choose **Claude** or **Gemini** under "AI suggestions" and paste that provider's key. Keys are stored only on your phone, in app-private storage. The app works without a key; you just won't get suggestions.
 
 - **Claude:** create a key at <https://platform.claude.com/> → **API keys** (needs prepaid credit; about $0.0002 per suggestion). Uses Claude Haiku 5.5.
-- **Gemini:** create a key at <https://aistudio.google.com/> → **Get API key**, in your Plant Care Cloud project. It's on the free tier as long as that project has no billing account. The model defaults to `gemini-flash-latest`, which tracks Google's current Flash model; you can change it in Settings. To lock the key to this app, in Google Cloud → **Credentials**, restrict it to the **Generative Language API** and to **Android apps** with package `app.plantcare` and your SHA-1. The app sends its package name and certificate with each request so this restriction works.
+- **Gemini:** create a key at <https://aistudio.google.com/apikey> → **Create API key**, in your Plant Care Cloud project (import the project into AI Studio first if it isn't listed). Since May 2026 these are "authorization keys" tied to a service account; they're limited to the Gemini API, and Google no longer lets them be restricted to an Android app or website (only to IP addresses, which doesn't suit a phone). Keep billing off that project so the key can't cost money, and use **Rotate key** in Google Cloud → Credentials if it ever leaks. A new key can take a minute to start working. The model defaults to `gemini-flash-latest`, which tracks Google's current Flash model; you can change it in Settings. The same key works in the Android app and the web app.
 
 ### 3. Build and install
 
@@ -100,7 +100,7 @@ One-time setup:
 Notes:
 
 - Google gives web pages a one-hour sign-in. When it runs out, the app quietly reconnects the next time you open it; if Google needs you to confirm, tap **Reconnect**.
-- A Gemini key restricted to Android apps won't work here. Create a second key restricted to **Websites** with `https://<your-github-user>.github.io/*`, or use Claude.
+- The same Gemini key works here as on Android (Google no longer offers app or website restrictions for Gemini keys).
 - Open the page with `?demo` to try it with sample plants and no Google account.
 - The web app is plain HTML, CSS and JavaScript with no build step; to try changes locally, serve the `web/` folder with any static web server.
 

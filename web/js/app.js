@@ -626,7 +626,7 @@ function renderSettings(pane) {
       <div data-for="gemini" ${s.provider === 'gemini' ? '' : 'hidden'}>
         <label>Gemini API key (from Google AI Studio)<input name="geminiKey" type="password" value="${esc(s.geminiKey)}" autocapitalize="off" spellcheck="false"></label>
         <label>Gemini model<input name="geminiModel" value="${esc(s.geminiModel)}" autocapitalize="off" spellcheck="false"></label>
-        <p class="hint">Free tier when the key's Google Cloud project has no billing account. If your key is restricted to Android apps, make a second key for this website.</p>
+        <p class="hint">Create the key in Google AI Studio. It's free while the key's Google Cloud project has no billing account.</p>
       </div>
       <p class="hint">Used only to suggest care values when adding a plant. Settings and keys are stored in this browser only.</p>
 
