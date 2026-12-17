@@ -35,6 +35,8 @@ In the repository, open **Settings > Secrets and variables > Actions** and add:
 
 Each push to `shareable` then publishes a release named `shareable-v1.0.N`. Without the secrets the build still runs, and the APK is under that run's **Artifacts**, signed with a temporary key. Don't share that one: later releases can't update it.
 
+The build refuses to publish unless the key's SHA-1 matches `EXPECTED_SHA1` in `.github/workflows/shareable.yml`, which is the SHA-1 registered with Google. If you ever start over with a new key, change both.
+
 ## 3. Turn on Google backup
 
 1. At <https://console.cloud.google.com>, create a **new project** used only for this app. Don't turn on billing.
