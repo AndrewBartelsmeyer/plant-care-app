@@ -110,6 +110,8 @@ async function gemini(key, model, name, room, examples) {
     r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model.trim())}:generateContent`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': key.trim() },
+      // The page sends no referrer by default; Gemini keys restricted to "Websites" need the site's address.
+      referrerPolicy: 'strict-origin',
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM }] },
         contents: [{ role: 'user', parts: [{ text: userPrompt(name, room, examples) }] }],
