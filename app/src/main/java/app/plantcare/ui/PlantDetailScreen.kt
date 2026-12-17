@@ -115,8 +115,8 @@ fun PlantDetailScreen(
 
     LaunchedEffect(message) {
         val m = message ?: return@LaunchedEffect
-        viewModel.messageShown()
-        val result = snackbar.showSnackbar(m.text, if (m.undo != null) "Undo" else null, duration = SnackbarDuration.Short)
+        val result = snackbar.showSnackbar(m.text, if (m.undo != null) "Undo" else null, duration = if (m.undo != null) SnackbarDuration.Long else SnackbarDuration.Short)
+        viewModel.messageShown(m)
         if (result == SnackbarResult.ActionPerformed) m.undo?.invoke()
     }
 

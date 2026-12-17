@@ -210,7 +210,8 @@ class PlantViewModel(app: Application, private val saved: SavedStateHandle) : An
         return bmp
     }
 
-    fun messageShown() { _messages.value = null }
+    /** Call once [m] has gone from the screen: clearing it sooner would cancel showing it. */
+    fun messageShown(m: UserMessage) { _messages.compareAndSet(m, null) }
 
     fun setSort(mode: SortMode) {
         layoutPrefs.edit().putString(KEY_SORT, mode.name).apply()

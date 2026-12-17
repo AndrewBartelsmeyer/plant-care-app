@@ -104,12 +104,12 @@ fun PlantListScreen(
     LaunchedEffect(message, active) {
         if (!active) return@LaunchedEffect
         val m = message ?: return@LaunchedEffect
-        viewModel.messageShown()
         val result = snackbar.showSnackbar(
             message = m.text,
             actionLabel = if (m.undo != null) "Undo" else null,
-            duration = SnackbarDuration.Short,
+            duration = if (m.undo != null) SnackbarDuration.Long else SnackbarDuration.Short,
         )
+        viewModel.messageShown(m)
         if (result == SnackbarResult.ActionPerformed) m.undo?.invoke()
     }
 
