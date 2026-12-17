@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -45,20 +46,41 @@ class GeminiSuggester(
                 .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
                 .toString()
 
-            val request = Request.Builder()
-                .url("https://generativelanguage.googleapis.com/v1beta/models/${model.trim()}:generateContent")
-                .header("x-goog-api-key", apiKey)
-                .header("X-Android-Package", packageName)
-                .apply { certSha1?.let { header("X-Android-Cert", it) } }
-                .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
-                .build()
-
-            val (code, text) = try {
-                http.newCall(request).execute().use { it.code to (it.body?.string() ?: "") }
-            } catch (e: IOException) {
-                throw SuggestionException("Couldn't reach Gemini. Check your connection.", e)
+            // Google's free models are sometimes overloaded (503). Retry a couple of times,
+            // then try the lighter Flash-Lite model before giving up.
+            val chosen = model.trim()
+            val models = listOf(chosen) + listOf(FALLBACK_MODEL).filter { it != chosen }
+            for (m in models) {
+                for (attempt in 0..2) {
+                    val (code, text) = post(m, body)
+                    if (code == 503 || code == 500) {
+                        if (attempt < 2) delay(1_000L + attempt * 2_000L)
+                        continue
+                    }
+                    // The fallback model name may not exist; just report that Gemini is busy.
+                    if (code == 404 && m != chosen) break
+                    return@withContext handle(code, text, m)
+                }
             }
+            throw SuggestionException("Gemini is busy right now (Google's servers are overloaded). Try again in a minute, or switch to Claude in Settings.")
+        }
 
+    private fun post(model: String, body: String): Pair<Int, String> {
+        val request = Request.Builder()
+            .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+            .header("x-goog-api-key", apiKey.trim())
+            .header("X-Android-Package", packageName)
+            .apply { certSha1?.let { header("X-Android-Cert", it) } }
+            .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        return try {
+            http.newCall(request).execute().use { it.code to (it.body?.string() ?: "") }
+        } catch (e: IOException) {
+            throw SuggestionException("Couldn't reach Gemini. Check your connection.", e)
+        }
+    }
+
+    private fun handle(code: Int, text: String, model: String): CareSuggestion {
             if (code !in 200..299) {
                 val err = runCatching { JSONObject(text).getJSONObject("error") }.getOrNull()
                 val msg = err?.optString("message").orEmpty()
@@ -69,6 +91,7 @@ class GeminiSuggester(
                         code == 404 -> "Gemini model \"$model\" wasn't found. Check the model name in Settings."
                         msg.contains("API key not valid", true) || msg.contains("API_KEY_INVALID") ->
                             "Gemini API key was rejected. Check it in Settings."
+                        code == 401 -> "Gemini didn't accept the key yet. New keys can take a minute to start working."
                         code == 403 || status == "PERMISSION_DENIED" ->
                             "Gemini refused the request: $msg (check the key's restrictions in Google Cloud)"
                         else -> "Gemini API error $code: ${msg.ifBlank { text.take(200) }}"
@@ -94,12 +117,15 @@ class GeminiSuggester(
             if (reply.isBlank() && candidate.optString("finishReason") == "SAFETY") {
                 throw SuggestionException("Gemini declined to answer for this plant.")
             }
-            SuggestionPrompt.parse(reply, displayName)
-        }
+            return SuggestionPrompt.parse(reply, displayName)
+    }
 
     companion object {
         /** A "latest" alias, so the app keeps working as Google releases new Flash models. */
         const val DEFAULT_MODEL = "gemini-flash-latest"
+
+        /** Lighter model tried when the chosen one is overloaded. */
+        const val FALLBACK_MODEL = "gemini-flash-lite-latest"
 
         /** SHA-1 of the app's signing certificate, as uppercase hex (what Google Cloud expects). */
         private fun signingCertSha1(context: Context): String? = runCatching {

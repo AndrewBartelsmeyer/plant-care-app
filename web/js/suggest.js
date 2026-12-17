@@ -104,23 +104,44 @@ async function claude(key, name, room, examples) {
   return parse(reply, 'Claude');
 }
 
+export const GEMINI_FALLBACK_MODEL = 'gemini-flash-lite-latest';
+const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+
 async function gemini(key, model, name, room, examples) {
-  let r;
-  try {
-    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model.trim())}:generateContent`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': key.trim() },
-      // The page sends no referrer by default; Gemini keys restricted to "Websites" need the site's address.
-      referrerPolicy: 'strict-origin',
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM }] },
-        contents: [{ role: 'user', parts: [{ text: userPrompt(name, room, examples) }] }],
-        generationConfig: { responseMimeType: 'application/json' },
-      }),
-    });
-  } catch {
-    throw new Error('Couldn’t reach Gemini. Check your connection.');
+  const payload = JSON.stringify({
+    systemInstruction: { parts: [{ text: SYSTEM }] },
+    contents: [{ role: 'user', parts: [{ text: userPrompt(name, room, examples) }] }],
+    generationConfig: { responseMimeType: 'application/json' },
+  });
+  // Google's free models are sometimes overloaded (503). Retry a couple of times,
+  // then try the lighter Flash-Lite model before giving up.
+  const chosen = model.trim();
+  const models = [chosen, GEMINI_FALLBACK_MODEL].filter((m, i, all) => all.indexOf(m) === i);
+  for (const m of models) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      let r;
+      try {
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': key.trim() },
+          body: payload,
+        });
+      } catch {
+        throw new Error('Couldn’t reach Gemini. Check your connection.');
+      }
+      if (r.status === 503 || r.status === 500) {
+        if (attempt < 2) await sleep(1000 + attempt * 2000);
+        continue;
+      }
+      // The fallback model name may not exist; just report that Gemini is busy.
+      if (r.status === 404 && m !== chosen) break;
+      return geminiResult(r, m);
+    }
   }
+  throw new Error('Gemini is busy right now (Google’s servers are overloaded). Try again in a minute, or switch to Claude in Settings.');
+}
+
+async function geminiResult(r, model) {
   const text = await r.text();
   let body = null;
   try { body = JSON.parse(text); } catch { /* not JSON */ }
@@ -129,6 +150,7 @@ async function gemini(key, model, name, room, examples) {
     if (r.status === 429) throw new Error('Gemini’s free-tier limit was reached; try again later.');
     if (r.status === 404) throw new Error(`Gemini model "${model}" wasn't found. Check the model name in Settings.`);
     if (/API key not valid|API_KEY_INVALID/i.test(msg)) throw new Error('Gemini API key was rejected. Check it in Settings.');
+    if (r.status === 401) throw new Error('Gemini didn\u2019t accept the key yet. New keys can take a minute to start working.');
     if (r.status === 403) throw new Error(`Gemini refused the request: ${msg} (check the key's restrictions in Google Cloud)`);
     throw new Error(`Gemini API error ${r.status}: ${msg || text.slice(0, 200)}`);
   }
