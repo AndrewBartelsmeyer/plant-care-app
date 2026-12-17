@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
             PlantTheme {
                 val firstScreen = if (viewModel.state.value.settings.isSheetConfigured) Screen.LIST else Screen.SETTINGS
                 var screen by rememberSaveable { mutableStateOf(firstScreen) }
+                // Sheet row of the plant "New plant like this" was opened from, or -1.
+                var addLikeRow by rememberSaveable { mutableStateOf(-1) }
                 BackHandler(enabled = screen != Screen.LIST) {
                     screen = if (screen == Screen.EDIT) Screen.DETAIL else Screen.LIST
                 }
@@ -61,7 +63,7 @@ class MainActivity : ComponentActivity() {
                         val blur by animateDpAsState(if (popupOpen) 10.dp else 0.dp, label = "listBlur")
                         PlantListScreen(
                             viewModel = viewModel,
-                            onAdd = { screen = Screen.ADD },
+                            onAdd = { addLikeRow = -1; screen = Screen.ADD },
                             onSettings = { screen = Screen.SETTINGS },
                             onOpen = { viewModel.select(it); screen = Screen.DETAIL },
                             roomListState = roomListState,
@@ -85,11 +87,19 @@ class MainActivity : ComponentActivity() {
                                     viewModel = viewModel,
                                     onBack = { screen = Screen.LIST },
                                     onEdit = { screen = Screen.EDIT },
+                                    onAddLike = { addLikeRow = it.row; screen = Screen.ADD },
                                 )
                             }
                         }
                     }
-                    Screen.ADD -> AddPlantScreen(viewModel = viewModel, onDone = { screen = Screen.LIST })
+                    Screen.ADD -> {
+                        val st by viewModel.state.collectAsStateWithLifecycle()
+                        AddPlantScreen(
+                            viewModel = viewModel,
+                            template = st.plants.find { it.row == addLikeRow },
+                            onDone = { screen = Screen.LIST },
+                        )
+                    }
                     Screen.SETTINGS -> SettingsScreen(viewModel = viewModel, onDone = { screen = Screen.LIST })
                 }
             }

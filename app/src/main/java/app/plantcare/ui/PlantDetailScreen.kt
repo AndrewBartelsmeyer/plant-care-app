@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
@@ -75,7 +76,12 @@ import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlantDetailScreen(viewModel: PlantViewModel, onBack: () -> Unit, onEdit: (Plant) -> Unit) {
+fun PlantDetailScreen(
+    viewModel: PlantViewModel,
+    onBack: () -> Unit,
+    onEdit: (Plant) -> Unit,
+    onAddLike: (Plant) -> Unit,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val selected by viewModel.selected.collectAsStateWithLifecycle()
     val busy by viewModel.photoBusy.collectAsStateWithLifecycle()
@@ -178,6 +184,11 @@ fun PlantDetailScreen(viewModel: PlantViewModel, onBack: () -> Unit, onEdit: (Pl
                 if (plant.fertilizerInstructions.isNotBlank()) Detail("Fertilizing", plant.fertilizerInstructions)
                 Spacer(Modifier.height(8.dp))
                 Detail("Sheet row", plant.row.toString())
+            }
+            OutlinedButton(onClick = { onAddLike(plant) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("New plant like this")
             }
         }
     }

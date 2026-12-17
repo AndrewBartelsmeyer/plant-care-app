@@ -71,6 +71,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.plantcare.FertilizerStatus
@@ -383,7 +384,7 @@ private val THUMB_SIZE = 64.dp
 
 /** A small rounded photo; shows a plain tile while it loads or if it can't be loaded. */
 @Composable
-private fun Thumbnail(fileId: String, viewModel: PlantViewModel) {
+internal fun Thumbnail(fileId: String, viewModel: PlantViewModel, size: Dp = THUMB_SIZE) {
     val px = with(LocalDensity.current) { THUMB_SIZE.roundToPx() }
     var bitmap by remember(fileId) { mutableStateOf(viewModel.cachedThumbnail(fileId)) }
     LaunchedEffect(fileId) {
@@ -391,7 +392,7 @@ private fun Thumbnail(fileId: String, viewModel: PlantViewModel) {
     }
     Box(
         Modifier
-            .size(THUMB_SIZE)
+            .size(size)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
     ) {

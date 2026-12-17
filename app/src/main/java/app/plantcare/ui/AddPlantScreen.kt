@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.plantcare.Plant
 import app.plantcare.PlantFields
 import app.plantcare.PlantViewModel
 import kotlinx.coroutines.CancellationException
@@ -42,11 +43,13 @@ import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddPlantScreen(viewModel: PlantViewModel, onDone: () -> Unit) {
+fun AddPlantScreen(viewModel: PlantViewModel, template: Plant? = null, onDone: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val form = rememberPlantFormState {
-        PlantFields("", "", LocalDate.now(), "", null, "", null, null)
+    // "New plant like this" starts with the template plant's room and care already filled in.
+    val form = rememberSaveable(saver = PlantFormState.Saver) {
+        PlantFormState(PlantFields("", template?.room ?: "", LocalDate.now(), "", null, "", null, null))
+            .apply { template?.let { applyCare(it, water = true, fert = true) } }
     }
 
     var suggestedFor by rememberSaveable { mutableStateOf("") }
@@ -124,6 +127,10 @@ fun AddPlantScreen(viewModel: PlantViewModel, onDone: () -> Unit) {
                     if (viewModel.hasAiKey && form.name.trim() != suggestedFor) requestSuggestions()
                 },
                 afterRoom = {
+                    if (template != null) {
+                        Hint("Room and care copied from ${template.name}. Change anything you like.")
+                    }
+                    SimilarPlantHint(form, state.plants)
                     FilledTonalButton(
                         onClick = { requestSuggestions() },
                         enabled = form.name.isNotBlank() && !suggesting && viewModel.hasAiKey,
@@ -140,6 +147,7 @@ fun AddPlantScreen(viewModel: PlantViewModel, onDone: () -> Unit) {
                         Hint("Add a ${viewModel.aiName} API key in Settings to get suggested care values.")
                     }
                     suggestError?.let { Hint(it, error = true) }
+                    CopyCareButton(form, state.plants, viewModel)
                 },
             )
 

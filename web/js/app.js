@@ -1,6 +1,7 @@
 // Plant Care for the web (made for iPad): the list on the left, the open plant on the right.
 import { $, esc, todayStr, formatDate, shortName, extractSpreadsheetId } from './util.js';
 import {
+  findSimilarPlant, hasCare, matchesSearch,
   keyOf, photoFileId, waterView, fertView, fertSchedule, waterCompare, fertCompare,
 } from './plants.js';
 import { GoogleAuth, AuthRequired, SheetsRepo, DrivePhotos, prepareJpeg } from './google.js';
@@ -48,6 +49,7 @@ function connect() {
 
 const S = {
   plants: [],
+  addTemplate: null, // plant "New plant like this" was opened from
   columns: null,
   loading: false,
   error: null,
@@ -444,6 +446,7 @@ function renderDetail(pane) {
       </div>
       <div class="care">${careButtons(p, today)}</div>
       <dl class="details">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+      <button class="btn outline wide" type="button" data-pane="add-like">⧉ New plant like this</button>
     </div></div>`;
 
   if (id && !photoUrls.has(id) && !photoFailed.has(id)) {
@@ -476,9 +479,13 @@ function renderForm(pane, mode) {
   const p = mode === 'edit' ? selectedPlant() : null;
   if (mode === 'edit' && !p) { closePane(); return; }
   const today = todayStr();
+  // "New plant like this" starts with that plant's room and care filled in.
+  const tpl = mode === 'add' ? S.addTemplate : null;
+  S.addTemplate = null;
   const v = p || {
-    name: '', room: '', lastWatered: today, waterInstructions: '', waterInterval: null,
-    fertInstructions: '', lastFertilized: null, fertInterval: null,
+    name: '', room: tpl?.room || '', lastWatered: today,
+    waterInstructions: tpl?.waterInstructions || '', waterInterval: tpl?.waterInterval ?? null,
+    fertInstructions: tpl?.fertInstructions || '', lastFertilized: null, fertInterval: tpl?.fertInterval ?? null,
   };
   const showFertInterval = S.columns?.fertInterval != null;
   const val = (x) => esc(x ?? '');
@@ -489,11 +496,13 @@ function renderForm(pane, mode) {
     })}
     <div class="pane-body"><form id="plantForm" class="pane-inner form" novalidate autocomplete="off">
       <label>Plant name<input name="name" value="${val(v.name)}" placeholder="e.g. Monstera" enterkeyhint="${mode === 'add' ? 'search' : 'next'}"></label>
-      ${mode === 'add' ? `
-        <div class="suggest">
-          <button class="btn tonal" type="button" data-suggest ${aiKey() ? '' : 'disabled'}>✨ Suggest care with ${aiName()}</button>
-          <span class="hint" data-suggest-hint>${aiKey() ? '' : `Add a ${aiName()} API key in Settings to get suggested care values.`}</span>
-        </div>` : ''}
+      ${tpl ? `<p class="hint">Room and care copied from ${esc(tpl.name)}. Change anything you like.</p>` : ''}
+      <div class="similar" data-similar hidden></div>
+      <div class="suggest">${mode === 'add' ? `
+        <button class="btn tonal" type="button" data-suggest ${aiKey() ? '' : 'disabled'}>✨ Suggest care with ${aiName()}</button>` : ''}
+        <button class="btn outline" type="button" data-copy-care>⧉ Copy care from…</button>${mode === 'add' ? `
+        <span class="hint" data-suggest-hint>${aiKey() ? '' : `Add a ${aiName()} API key in Settings to get suggested care values.`}</span>` : ''}
+      </div>
       <label>Room<input name="room" list="roomList" value="${val(v.room)}"></label>
       <datalist id="roomList">${roomNames().map((r) => `<option value="${esc(r)}">`).join('')}</datalist>
       <div class="row2">
@@ -512,6 +521,8 @@ function renderForm(pane, mode) {
 
   const form = $('#plantForm', pane);
   const touched = new Set();
+  // Copied care counts as typed: AI suggestions won't overwrite it.
+  if (tpl) ['waterInstructions', 'waterInterval', 'fertInstructions', 'fertInterval'].forEach((n) => touched.add(n));
   S.formDirty = false;
   form.addEventListener('input', (e) => {
     S.formDirty = true;
@@ -555,6 +566,51 @@ function renderForm(pane, mode) {
     }
   }
   if (suggestBtn) suggestBtn.onclick = suggest;
+
+  // Copy care from another plant: the picker, and the "Same as your …?" hint while adding.
+  const careDiffers = (src, water = true, fert = true) => {
+    const differs = (n, value) => {
+      const el = form.elements[n];
+      return !!el && el.value.trim() !== '' && el.value.trim() !== String(value ?? '').trim();
+    };
+    return (water && (differs('waterInstructions', src.waterInstructions) || differs('waterInterval', src.waterInterval)))
+      || (fert && (differs('fertInstructions', src.fertInstructions) || differs('fertInterval', src.fertInterval)));
+  };
+  const copyIn = (src, water = true, fert = true) => {
+    if (careDiffers(src, water, fert)
+      && !confirm(`Replace the care you've already entered with ${shortName(src.name)}'s?`)) return false;
+    const set = (n, value) => {
+      const el = form.elements[n];
+      if (!el) return;
+      el.value = value ?? '';
+      touched.add(n);
+    };
+    if (water) { set('waterInstructions', src.waterInstructions); set('waterInterval', src.waterInterval); }
+    if (fert) { set('fertInstructions', src.fertInstructions); set('fertInterval', src.fertInterval); }
+    S.formDirty = true;
+    updateSimilar();
+    return true;
+  };
+  const candidates = () => S.plants.filter((x) => hasCare(x) && (!p || keyOf(x) !== keyOf(p)));
+  const copyBtn = $('[data-copy-care]', form);
+  copyBtn.disabled = candidates().length === 0;
+  copyBtn.onclick = () => openCopyDialog(candidates(), copyIn);
+
+  const similarEl = $('[data-similar]', form);
+  const dismissed = new Set();
+  function updateSimilar() {
+    if (mode !== 'add') return;
+    const m = findSimilarPlant(form.elements.name.value, S.plants);
+    const water = form.elements.waterInstructions.value.trim();
+    const alreadyCopied = m && water !== '' && water === (m.waterInstructions || '').trim() && !careDiffers(m);
+    if (!m || dismissed.has(keyOf(m)) || alreadyCopied) { similarEl.hidden = true; return; }
+    similarEl.hidden = false;
+    similarEl.innerHTML = `<button class="chip" type="button" data-similar-copy>⧉ Same as your ${esc(shortName(m.name))}${m.room ? ` in ${esc(m.room)}` : ''}? Copy its care</button>`
+      + '<button class="icon" type="button" data-similar-dismiss aria-label="Dismiss suggestion">✕</button>';
+    $('[data-similar-copy]', similarEl).onclick = () => copyIn(m);
+    $('[data-similar-dismiss]', similarEl).onclick = () => { dismissed.add(keyOf(m)); updateSimilar(); };
+  }
+  form.elements.name.addEventListener('input', updateSimilar);
   form.elements.name.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -746,6 +802,60 @@ function openRoomsDialog() {
   dlg.showModal();
 }
 
+// ---------------------------------------------------------------- copy care dialog
+
+/** Picks a plant to copy care from. onPick(plant, water, fert) returns false to keep the dialog open. */
+function openCopyDialog(plants, onPick) {
+  const dlg = $('#copyDialog');
+  let query = '';
+  let water = true;
+  let fert = true;
+  dlg.innerHTML = `
+    <h2>Copy care from</h2>
+    <input type="search" class="copy-search" placeholder="Search plants or rooms" aria-label="Search plants or rooms">
+    <div class="copy-parts">
+      <label><input type="checkbox" data-part="water" checked> Watering</label>
+      <label><input type="checkbox" data-part="fert" checked> Fertilizing</label>
+    </div>
+    <div class="copy-list" data-copy-list></div>
+    <div class="dialog-actions"><button class="btn text" type="button" data-copy-cancel>Cancel</button></div>`;
+  const list = $('[data-copy-list]', dlg);
+  const draw = () => {
+    const shown = plants.filter((x) => matchesSearch(x, query))
+      .sort((a, b) => (a.room || '').localeCompare(b.room || '', undefined, { sensitivity: 'base' })
+        || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+    let lastRoom = null;
+    list.innerHTML = shown.map((x) => {
+      const head = x.room !== lastRoom ? `<div class="copy-room">${esc(x.room || 'No room')}</div>` : '';
+      lastRoom = x.room;
+      const id = photoFileId(x);
+      const thumb = `<div class="thumb small"${id ? ` data-photo="${esc(id)}"` : ''}>${id && photoUrls.has(id) ? `<img src="${esc(photoUrls.get(id))}" alt="">` : ''}</div>`;
+      const fi = fertSchedule(x).interval;
+      const parts = [x.waterInterval != null ? `water every ${x.waterInterval} d` : '', fi != null ? `fertilize every ${fi} d` : ''].filter(Boolean).join(' · ');
+      return `${head}<button type="button" class="copy-row" data-key="${esc(keyOf(x))}">${thumb}
+        <span><span class="copy-name">${esc(x.name)}</span>${parts ? `<span class="hint">${esc(parts[0].toUpperCase() + parts.slice(1))}</span>` : ''}</span></button>`;
+    }).join('') || '<p class="hint">No plants match.</p>';
+    hydrateThumbs(list);
+  };
+  $('.copy-search', dlg).addEventListener('input', (e) => { query = e.target.value; draw(); });
+  dlg.onchange = (e) => {
+    const part = e.target.dataset?.part;
+    if (!part) return;
+    // At least one half stays ticked.
+    if (part === 'water') { if (!e.target.checked && !fert) e.target.checked = true; water = e.target.checked; }
+    if (part === 'fert') { if (!e.target.checked && !water) e.target.checked = true; fert = e.target.checked; }
+  };
+  dlg.onclick = (e) => {
+    if (e.target.closest('[data-copy-cancel]')) { dlg.close(); return; }
+    const row = e.target.closest('.copy-row');
+    if (!row) return;
+    const x = plants.find((pl) => keyOf(pl) === row.dataset.key);
+    if (x && onPick(x, water, fert) !== false) dlg.close();
+  };
+  draw();
+  dlg.showModal();
+}
+
 // ---------------------------------------------------------------- toast
 
 let toastTimer = null;
@@ -787,6 +897,11 @@ $('#sidePane').addEventListener('click', (e) => {
   }
   if (paneBtn === 'back') { openPane('detail'); return; }
   if (paneBtn === 'edit') { openPane('edit'); return; }
+  if (paneBtn === 'add-like') {
+    const src = selectedPlant();
+    if (src) { S.addTemplate = { ...src }; openPane('add'); }
+    return;
+  }
   const p = selectedPlant();
   if (!p || S.pane !== 'detail') return;
   const act = e.target.closest('[data-action]')?.dataset.action;

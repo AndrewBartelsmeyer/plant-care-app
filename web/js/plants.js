@@ -133,3 +133,42 @@ export function waterCompare(today) {
 export function fertCompare(today) {
   return (a, b) => fertStatus(b, today).score - fertStatus(a, today).score || byName(a, b);
 }
+
+// ---------------------------------------------------------------- copying care
+
+const words = (s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+// Too common to say two plants are alike ("Snake plant", "Corn plant").
+const NAME_STOP = new Set(['plant', 'plants']);
+const nameWords = (s) => words(s).filter((w) => !NAME_STOP.has(w));
+
+export const hasCare = (p) => !!(p.waterInstructions || p.waterInterval != null || p.fertInstructions || p.fertInterval != null);
+
+/** Words of a plant's name and room, for the copy-care search box. */
+export const matchesSearch = (p, query) => {
+  const w = words(`${p.name} ${p.room}`);
+  return words(query).every((t) => w.some((x) => x.startsWith(t)));
+};
+
+/**
+ * An existing plant whose name contains every word typed so far ("pothos" matches
+ * "Golden Pothos (Epipremnum aureum)"). Prefers the closest match; null if nothing fits.
+ */
+export function findSimilarPlant(name, plants) {
+  const typed = nameWords(name);
+  if (typed.join('').length < 3) return null;
+  let best = null;
+  let bestLen = Infinity;
+  for (const p of plants) {
+    if (!hasCare(p)) continue;
+    const w = nameWords(p.name);
+    const base = nameWords(p.name.split('(')[0]);
+    // "pothos" matches "Pothos (Epipremnum aureum)", and "golden pothos" matches "Pothos".
+    const typedInName = typed.every((t) => w.some((x) => x === t || (t.length >= 4 && x.startsWith(t))));
+    const nameInTyped = base.length > 0 && base.join('').length >= 3 && base.every((b) => typed.includes(b));
+    if (!typedInName && !nameInTyped) continue;
+    // Closest first: the fewest words that differ between what was typed and the plant's common name.
+    const len = typed.filter((t) => !base.includes(t)).length + base.filter((b) => !typed.includes(b)).length;
+    if (len < bestLen) { best = p; bestLen = len; }
+  }
+  return best;
+}

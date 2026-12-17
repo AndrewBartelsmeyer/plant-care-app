@@ -339,3 +339,32 @@ button { cursor: pointer; }
 .room-row { display: flex; align-items: center; gap: 4px; padding: 2px 0; border-bottom: 1px solid var(--line); }
 .room-row span { flex: 1; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
+/* ---------- copy care ---------- */
+.similar { display: flex; align-items: center; gap: 4px; }
+.similar[hidden] { display: none; }
+.chip {
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--fg);
+  padding: 8px 12px; min-height: 36px; text-align: left; font: inherit; font-size: 0.9rem;
+}
+.chip:hover { background: var(--card-sel); }
+.copy-dialog { width: min(460px, calc(100vw - 32px)); }
+.copy-search {
+  width: 100%; min-height: 44px; padding: 8px 12px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--card);
+}
+.copy-search:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+.copy-parts { display: flex; gap: 18px; margin: 10px 0 6px; }
+.copy-parts label { display: flex; align-items: center; gap: 6px; font-weight: 500; }
+.copy-list { max-height: 50vh; overflow-y: auto; border-top: 1px solid var(--line); }
+.copy-room { color: var(--primary); font-weight: 700; font-size: 0.85rem; margin: 12px 0 4px; }
+.copy-row {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  background: none; border: 0; border-radius: 10px; padding: 6px 4px;
+  color: inherit; font: inherit; text-align: left;
+}
+.copy-row:hover, .copy-row:focus-visible { background: rgba(127, 127, 127, 0.1); }
+.copy-row > span { display: flex; flex-direction: column; min-width: 0; }
+.copy-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thumb.small { width: 40px; height: 40px; border-radius: 10px; flex: none; }

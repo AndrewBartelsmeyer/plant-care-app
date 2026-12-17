@@ -82,6 +82,7 @@ fun EditPlantScreen(viewModel: PlantViewModel, plant: Plant, onDone: () -> Unit)
                 form = form,
                 rooms = viewModel.rooms,
                 showFertilizerInterval = state.columns?.fertilizerInterval != null,
+                afterRoom = { CopyCareButton(form, state.plants, viewModel, excludeRow = plant.row) },
             )
             saveError?.let { Hint(it, error = true) }
             Button(
