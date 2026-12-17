@@ -2,6 +2,8 @@ name: Shareable app
 
 # Builds the shareable version from the `shareable` branch. Kept apart from build.yml,
 # which builds the personal version from `main`.
+# GitHub only offers "Run workflow" for files on the default branch (main), so to make a new
+# release, push a change to `shareable` (changes only to .md files or web/ don't count).
 on:
   push:
     branches: [shareable]
