@@ -2,6 +2,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
 }
 
 // Version = number of commits, so every build from a newer commit can install over an
@@ -16,27 +17,36 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "app.plantcare"
+        // Permanent: changing it would make a different app that can't read existing plants.
+        applicationId = "io.github.andrewbartelsmeyer.plantcare"
         minSdk = 26
         targetSdk = 35
         versionCode = commitCount
         versionName = "1.0.$commitCount"
     }
 
+    // The key everyone's copy is signed with. Updates only install if signed with the same key,
+    // so it must never change or be lost. Set by GitHub Actions; see docs/PUBLISHING.md.
+    val releaseKeystore = System.getenv("RELEASE_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
     signingConfigs {
-        getByName("debug") {
-            // CI points this at your own debug keystore, so its APKs carry the same
-            // signature as the ones Android Studio installs. Locally it's unset.
-            System.getenv("DEBUG_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }?.let { storeFile = file(it) }
+        if (releaseKeystore != null) create("release") {
+            storeFile = file(releaseKeystore)
+            storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+            keyPassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
         }
     }
 
     buildTypes {
         release {
-            // Jackson (used by the Anthropic SDK) relies on reflection; keep R8 off for a personal app.
+            // Jackson (used by the Anthropic SDK) relies on reflection, so R8 stays off.
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
         }
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 
     compileOptions {
@@ -64,6 +74,10 @@ android {
     }
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas") // kept in git, for testing future migrations
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
@@ -78,16 +92,30 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
 
-    // Google sign-in / OAuth for the Sheets API
+    // Google sign-in / OAuth for the optional Google backup
     implementation("com.google.android.gms:play-services-auth:21.3.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
 
-    // HTTP for the Sheets REST API
+    // HTTP for the Google and Gemini REST APIs
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
-    // Reading photo orientation before upload
+    // Reading photo orientation when saving
     implementation("androidx.exifinterface:exifinterface:1.3.7")
+
+    // On-phone storage
+    implementation("androidx.room:room-runtime:2.6.1")
+    implementation("androidx.room:room-ktx:2.6.1")
+    ksp("androidx.room:room-compiler:2.6.1")
+
+    // Automatic backups once there's a connection
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     // Claude
     implementation("com.anthropic:anthropic-java:3.16.0")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core-ktx:1.6.1")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

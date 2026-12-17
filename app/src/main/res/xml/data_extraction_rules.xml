@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Only what's listed is copied. API keys (settings.xml) and the Google backup state never are.
+  Photos are left out of the cloud copy: Android skips the whole backup if it passes 25 MB.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="database" path="plants.db" />
+        <include domain="database" path="plants.db-wal" />
+        <include domain="sharedpref" path="layout.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="plants.db" />
+        <include domain="database" path="plants.db-wal" />
+        <include domain="sharedpref" path="layout.xml" />
+        <include domain="file" path="photos" />
+    </device-transfer>
+</data-extraction-rules>

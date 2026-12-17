@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Spa
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -68,6 +70,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.plantcare.Plant
 import app.plantcare.PlantViewModel
+import app.plantcare.shortName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -93,7 +96,7 @@ fun PlantDetailScreen(
     val context = LocalContext.current
 
     // Registered here, not in PhotoSection, so a result still arrives if Android restarted
-    // the app while the camera was open (PhotoSection only appears once the sheet reloads).
+    // the app while the camera was open (PhotoSection only appears once the plants load).
     var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val uri = cameraUri
@@ -113,10 +116,14 @@ fun PlantDetailScreen(
         pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
+    var confirmDelete by remember { mutableStateOf(false) }
+    var deleted by remember { mutableStateOf(false) }
+
     LaunchedEffect(message) {
+        if (deleted) return@LaunchedEffect // the list shows this one, with Undo
         val m = message ?: return@LaunchedEffect
-        viewModel.messageShown()
-        val result = snackbar.showSnackbar(m.text, if (m.undo != null) "Undo" else null, duration = SnackbarDuration.Short)
+        val result = snackbar.showSnackbar(m.text, if (m.undo != null) "Undo" else null, duration = if (m.undo != null) SnackbarDuration.Long else SnackbarDuration.Short)
+        viewModel.messageShown(m)
         if (result == SnackbarResult.ActionPerformed) m.undo?.invoke()
     }
 
@@ -138,7 +145,7 @@ fun PlantDetailScreen(
     ) { padding ->
         if (plant == null) {
             Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("This plant is no longer in the sheet.")
+                Text("This plant has been deleted.")
             }
             return@Scaffold
         }
@@ -150,7 +157,7 @@ fun PlantDetailScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PhotoSection(plant, uploading = (plant.row to plant.name) in busy, viewModel, openCamera, openGallery)
+            PhotoSection(plant, uploading = plant.id in busy, viewModel, openCamera, openGallery)
             photoError?.let { err ->
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                     Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -182,13 +189,31 @@ fun PlantDetailScreen(
                     Detail("Fertilize every", "$it days$est")
                 }
                 if (plant.fertilizerInstructions.isNotBlank()) Detail("Fertilizing", plant.fertilizerInstructions)
-                Spacer(Modifier.height(8.dp))
-                Detail("Sheet row", plant.row.toString())
             }
             OutlinedButton(onClick = { onAddLike(plant) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("New plant like this")
+            }
+            TextButton(
+                onClick = { confirmDelete = true },
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Delete plant")
+            }
+            if (confirmDelete) {
+                AlertDialog(
+                    onDismissRequest = { confirmDelete = false },
+                    title = { Text("Delete ${plant.name.shortName()}?") },
+                    text = { Text("This removes the plant, its care details and its photo.") },
+                    confirmButton = {
+                        TextButton(onClick = { confirmDelete = false; deleted = true; onBack(); viewModel.deletePlant(plant) }) { Text("Delete") }
+                    },
+                    dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+                )
             }
         }
     }
@@ -262,7 +287,7 @@ private fun PhotoSection(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
                     Spacer(Modifier.height(8.dp))
-                    Text("Uploading…", color = MaterialTheme.colorScheme.inverseOnSurface)
+                    Text("Saving…", color = MaterialTheme.colorScheme.inverseOnSurface)
                 }
             }
         }
@@ -294,7 +319,7 @@ private fun PhotoSection(
         AlertDialog(
             onDismissRequest = { confirmRemove = false },
             title = { Text("Remove photo?") },
-            text = { Text("The photo will be cleared from the sheet and moved to your Google Drive trash, where it stays recoverable for 30 days.") },
+            text = { Text("It will be removed from this plant.") },
             confirmButton = {
                 TextButton(onClick = { confirmRemove = false; viewModel.removePhoto(plant) }) { Text("Remove") }
             },

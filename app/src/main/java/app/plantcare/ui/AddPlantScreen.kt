@@ -121,7 +121,7 @@ fun AddPlantScreen(viewModel: PlantViewModel, template: Plant? = null, onDone: (
             PlantFormFields(
                 form = form,
                 rooms = viewModel.rooms,
-                showFertilizerInterval = state.columns?.fertilizerInterval != null,
+                showFertilizerInterval = true,
                 onNameDone = {
                     // Auto-suggest once the name is entered.
                     if (viewModel.hasAiKey && form.name.trim() != suggestedFor) requestSuggestions()
@@ -144,7 +144,7 @@ fun AddPlantScreen(viewModel: PlantViewModel, template: Plant? = null, onDone: (
                         Text(if (suggesting) "Asking ${viewModel.aiName}…" else "Suggest care with ${viewModel.aiName}")
                     }
                     if (!viewModel.hasAiKey) {
-                        Hint("Add a ${viewModel.aiName} API key in Settings to get suggested care values.")
+                        Hint("Optional: add a ${viewModel.aiName} API key in Settings to get suggested care values.")
                     }
                     suggestError?.let { Hint(it, error = true) }
                     CopyCareButton(form, state.plants, viewModel)
@@ -157,7 +157,7 @@ fun AddPlantScreen(viewModel: PlantViewModel, template: Plant? = null, onDone: (
                 onClick = { save() },
                 enabled = form.name.isNotBlank() && !saving,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (saving) "Saving…" else "Add to sheet") }
+            ) { Text(if (saving) "Saving…" else "Add plant") }
         }
     }
 }

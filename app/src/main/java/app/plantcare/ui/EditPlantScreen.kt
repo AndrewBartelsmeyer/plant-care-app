@@ -31,13 +31,13 @@ import app.plantcare.Plant
 import app.plantcare.PlantViewModel
 import kotlinx.coroutines.launch
 
-/** Edit every field of a plant. Only changed fields are written to the sheet. */
+/** Edit every field of a plant. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditPlantScreen(viewModel: PlantViewModel, plant: Plant, onDone: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    // Keep the version being edited fixed, even if a background refresh updates the list.
+    // Keep the version being edited fixed, even if the list changes meanwhile.
     val original = remember { plant }
     val form = rememberPlantFormState { original.toFields() }
     var saving by remember { mutableStateOf(false) }
@@ -81,8 +81,8 @@ fun EditPlantScreen(viewModel: PlantViewModel, plant: Plant, onDone: () -> Unit)
             PlantFormFields(
                 form = form,
                 rooms = viewModel.rooms,
-                showFertilizerInterval = state.columns?.fertilizerInterval != null,
-                afterRoom = { CopyCareButton(form, state.plants, viewModel, excludeRow = plant.row) },
+                showFertilizerInterval = true,
+                afterRoom = { CopyCareButton(form, state.plants, viewModel, excludeId = plant.id) },
             )
             saveError?.let { Hint(it, error = true) }
             Button(

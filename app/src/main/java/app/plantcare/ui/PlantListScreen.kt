@@ -27,7 +27,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.outlined.Spa
@@ -53,7 +52,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,6 +68,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -104,12 +103,12 @@ fun PlantListScreen(
     LaunchedEffect(message, active) {
         if (!active) return@LaunchedEffect
         val m = message ?: return@LaunchedEffect
-        viewModel.messageShown()
         val result = snackbar.showSnackbar(
             message = m.text,
             actionLabel = if (m.undo != null) "Undo" else null,
-            duration = SnackbarDuration.Short,
+            duration = if (m.undo != null) SnackbarDuration.Long else SnackbarDuration.Short,
         )
+        viewModel.messageShown(m)
         if (result == SnackbarResult.ActionPerformed) m.undo?.invoke()
     }
 
@@ -123,7 +122,7 @@ fun PlantListScreen(
                         val due = state.plants.count { (it.waterOverdueDays(today) ?: -1) >= 0 }
                         if (state.plants.isNotEmpty()) {
                             Text(
-                                "${state.plants.size} plants · $due need water",
+                                "${state.plants.size} ${if (state.plants.size == 1) "plant" else "plants"} · $due need water",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -134,7 +133,6 @@ fun PlantListScreen(
                     if (state.sort == SortMode.ROOM) {
                         IconButton(onClick = { reorderingRooms = true }) { Icon(Icons.Filled.SwapVert, "Reorder rooms") }
                     }
-                    IconButton(onClick = { viewModel.refresh() }) { Icon(Icons.Filled.Refresh, "Refresh from sheet") }
                     IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Settings") }
                 },
             )
@@ -161,26 +159,17 @@ fun PlantListScreen(
                 }
             }
 
-            state.error?.let { err ->
-                Text(
-                    err,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(8.dp))
-                        .padding(12.dp),
-                )
+            val problem = state.backupProblem
+            if (problem != null) BackupCard(problem, "Open Settings", onSettings)
+            else if (state.remindToBackUp) {
+                BackupCard("Your plants have no recent backup. If you lose this phone, you could lose them.", "Back up", onSettings, viewModel::snoozeReminder)
             }
 
-            PullToRefreshBox(
-                isRefreshing = state.loading,
-                onRefresh = { viewModel.refresh() },
-                modifier = Modifier.fillMaxSize(),
-            ) {
+            Box(Modifier.fillMaxSize()) {
                 val contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp)
-                if (state.sort == SortMode.ROOM) {
+                if (state.loaded && state.plants.isEmpty()) {
+                    EmptyList(onAdd, onSettings)
+                } else if (state.sort == SortMode.ROOM) {
                     val groups = viewModel.roomGroups(state)
                         .map { (room, list) -> room to list.sortedWith(waterComparator(today)) }
                     LazyColumn(state = roomListState, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -196,7 +185,7 @@ fun PlantListScreen(
                                         .padding(horizontal = 4.dp, vertical = 6.dp),
                                 )
                             }
-                            items(plants, key = { "${it.row}:${it.name}" }) { plant ->
+                            items(plants, key = { it.id }) { plant ->
                                 PlantCard(plant, today, showRoom = false, viewModel, onOpen)
                             }
                         }
@@ -209,7 +198,7 @@ fun PlantListScreen(
                         else -> state.plants.sortedWith(waterComparator(today))
                     }
                     LazyColumn(state = flatListState, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(sorted, key = { "${it.row}:${it.name}" }) { plant ->
+                        items(sorted, key = { it.id }) { plant ->
                             PlantCard(plant, today, showRoom = true, viewModel, onOpen)
                         }
                     }
@@ -224,6 +213,42 @@ fun PlantListScreen(
             onSave = { viewModel.setRoomOrder(it); reorderingRooms = false },
             onDismiss = { reorderingRooms = false },
         )
+    }
+}
+
+/** Shown before the first plant is added. */
+@Composable
+private fun EmptyList(onAdd: () -> Unit, onSettings: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(Icons.Outlined.Spa, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+        Text("No plants yet", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Your plants are stored on this phone. No account needed.",
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FilledTonalButton(onClick = onAdd) { Text("Add your first plant") }
+        TextButton(onClick = onSettings) { Text("Restore a backup or import a list") }
+    }
+}
+
+@Composable
+private fun BackupCard(text: String, action: String, onAction: () -> Unit, onLater: (() -> Unit)? = null) {
+    Card(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    ) {
+        Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 4.dp)) {
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.align(Alignment.End)) {
+                if (onLater != null) TextButton(onClick = onLater) { Text("Later") }
+                TextButton(onClick = onAction) { Text(action) }
+            }
+        }
     }
 }
 

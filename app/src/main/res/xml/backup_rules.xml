@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. See data_extraction_rules.xml. -->
+<full-backup-content>
+    <include domain="database" path="plants.db" />
+    <include domain="database" path="plants.db-wal" />
+    <include domain="sharedpref" path="layout.xml" />
+</full-backup-content>

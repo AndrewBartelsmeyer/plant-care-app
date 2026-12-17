@@ -102,9 +102,9 @@ private val Plant.hasCare get() = waterInstructions.isNotBlank() || waterInterva
 /** "Same as your Pothos in Kitchen? Copy its care" chip, shown on the Add screen. */
 @Composable
 fun SimilarPlantHint(form: PlantFormState, plants: List<Plant>) {
-    var dismissed by rememberSaveable { mutableStateOf(setOf<Int>()) }
+    var dismissed by rememberSaveable { mutableStateOf(setOf<String>()) }
     val match = findSimilarPlant(form.name, plants) ?: return
-    if (match.row in dismissed || form.hasSameCare(match)) return
+    if (match.id in dismissed || form.hasSameCare(match)) return
     var confirm by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         AssistChip(
@@ -116,16 +116,16 @@ fun SimilarPlantHint(form: PlantFormState, plants: List<Plant>) {
             leadingIcon = { Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)) },
             modifier = Modifier.weight(1f, fill = false),
         )
-        IconButton(onClick = { dismissed += match.row }) { Icon(Icons.Filled.Close, "Dismiss suggestion") }
+        IconButton(onClick = { dismissed += match.id }) { Icon(Icons.Filled.Close, "Dismiss suggestion") }
     }
     if (confirm) ReplaceDialog(match, onDismiss = { confirm = false }) { confirm = false; form.applyCare(match, true, true) }
 }
 
 /** "Copy care from…" button and its plant picker, for the Add and Edit forms. */
 @Composable
-fun CopyCareButton(form: PlantFormState, plants: List<Plant>, viewModel: PlantViewModel, excludeRow: Int? = null) {
+fun CopyCareButton(form: PlantFormState, plants: List<Plant>, viewModel: PlantViewModel, excludeId: String? = null) {
     var open by remember { mutableStateOf(false) }
-    val candidates = plants.filter { it.row != excludeRow && it.hasCare }
+    val candidates = plants.filter { it.id != excludeId && it.hasCare }
     OutlinedButton(onClick = { open = true }, enabled = candidates.isNotEmpty()) {
         Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
@@ -184,7 +184,7 @@ private fun CopyCareDialog(form: PlantFormState, plants: List<Plant>, viewModel:
                                 )
                             }
                         }
-                        item(key = p.row) { PickerRow(p, viewModel) { pick(p) } }
+                        item(key = p.id) { PickerRow(p, viewModel) { pick(p) } }
                     }
                     if (shown.isEmpty()) item { Text("No plants match.", Modifier.padding(vertical = 12.dp)) }
                 }

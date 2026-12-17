@@ -23,7 +23,7 @@ interface CareSuggester {
 /** The prompt and reply parsing shared by every provider, so they behave the same. */
 object SuggestionPrompt {
     val SYSTEM = """
-        You help maintain a houseplant care spreadsheet. Given a plant's common or botanical
+        You help maintain a list of houseplants and their care. Given a plant's common or botanical
         name, return care values for an indoor specimen as a single JSON object and nothing else:
         {
           "name": string,                 // tidy display name; add the botanical name in parentheses if known, e.g. "Snake plant (Dracaena trifasciata)"
@@ -32,12 +32,12 @@ object SuggestionPrompt {
           "fertilizerInstructions": string, // short: how often, what kind/strength, which seasons
           "fertilizerIntervalDays": integer // days between feedings during the growing season, or null if it shouldn't be fertilized
         }
-        Match the tone and length of the examples. If the name is ambiguous, assume the most
+        Match the tone and length of any examples given. If the name is ambiguous, assume the most
         common houseplant by that name.
     """.trimIndent()
 
     fun user(name: String, room: String, examples: List<Plant>): String = buildString {
-        appendLine("Here are some plants already in my care spreadsheet, as examples of the style I use:")
+        if (examples.isNotEmpty()) appendLine("Here are some plants already in my list, as examples of the style I use:")
         examples.forEach { p ->
             val o = JSONObject()
                 .put("name", p.name)
@@ -47,7 +47,7 @@ object SuggestionPrompt {
                 .put("fertilizerIntervalDays", p.fertilizerIntervalDays ?: JSONObject.NULL)
             appendLine(o.toString())
         }
-        appendLine()
+        if (examples.isNotEmpty()) appendLine()
         append("New plant: \"").append(name).append("\"")
         if (room.isNotBlank()) append(" (it will live in: ").append(room).append(")")
         appendLine()

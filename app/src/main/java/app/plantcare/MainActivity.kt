@@ -46,10 +46,9 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             PlantTheme {
-                val firstScreen = if (viewModel.state.value.settings.isSheetConfigured) Screen.LIST else Screen.SETTINGS
-                var screen by rememberSaveable { mutableStateOf(firstScreen) }
-                // Sheet row of the plant "New plant like this" was opened from, or -1.
-                var addLikeRow by rememberSaveable { mutableStateOf(-1) }
+                var screen by rememberSaveable { mutableStateOf(Screen.LIST) }
+                // ID of the plant "New plant like this" was opened from, if any.
+                var addLikeId by rememberSaveable { mutableStateOf<String?>(null) }
                 BackHandler(enabled = screen != Screen.LIST) {
                     screen = if (screen == Screen.EDIT) Screen.DETAIL else Screen.LIST
                 }
@@ -63,7 +62,7 @@ class MainActivity : ComponentActivity() {
                         val blur by animateDpAsState(if (popupOpen) 10.dp else 0.dp, label = "listBlur")
                         PlantListScreen(
                             viewModel = viewModel,
-                            onAdd = { addLikeRow = -1; screen = Screen.ADD },
+                            onAdd = { addLikeId = null; screen = Screen.ADD },
                             onSettings = { screen = Screen.SETTINGS },
                             onOpen = { viewModel.select(it); screen = Screen.DETAIL },
                             roomListState = roomListState,
@@ -87,7 +86,7 @@ class MainActivity : ComponentActivity() {
                                     viewModel = viewModel,
                                     onBack = { screen = Screen.LIST },
                                     onEdit = { screen = Screen.EDIT },
-                                    onAddLike = { addLikeRow = it.row; screen = Screen.ADD },
+                                    onAddLike = { addLikeId = it.id; screen = Screen.ADD },
                                 )
                             }
                         }
@@ -96,7 +95,7 @@ class MainActivity : ComponentActivity() {
                         val st by viewModel.state.collectAsStateWithLifecycle()
                         AddPlantScreen(
                             viewModel = viewModel,
-                            template = st.plants.find { it.row == addLikeRow },
+                            template = st.plants.find { it.id == addLikeId },
                             onDone = { screen = Screen.LIST },
                         )
                     }
@@ -104,16 +103,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        viewModel.startAutoRefresh()
-    }
-
-    override fun onStop() {
-        super.onStop()
-        viewModel.stopAutoRefresh()
     }
 }
 

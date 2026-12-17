@@ -1,12 +1,16 @@
 package app.plantcare
 
+import androidx.room.Entity
+import androidx.room.PrimaryKey
 import java.time.LocalDate
 import java.time.Month
 import java.time.temporal.ChronoUnit
 
-/** One row of the Plants sheet. [row] is the 1-based sheet row number. */
+/** One plant, stored in [PlantDatabase]. */
+@Entity(tableName = "plants")
 data class Plant(
-    val row: Int,
+    /** Permanent ID (a UUID), the same on this phone and in every backup. */
+    @PrimaryKey val id: String,
     val name: String,
     val room: String,
     val lastWatered: LocalDate?,
@@ -14,14 +18,13 @@ data class Plant(
     val waterIntervalDays: Int?,
     val fertilizerInstructions: String,
     val lastFertilized: LocalDate?,
-    /** From an optional "Fertilizer interval" column. */
+    /** Null = estimated from the instructions (see [FertilizerSchedule]). */
     val fertilizerIntervalDays: Int?,
-    /** Google Drive link from the "Photo" column, or "". */
+    /** File name in [PhotoStore], or "" for no photo. */
     val photo: String = "",
 ) {
-    /** Drive file ID parsed from [photo], if it's a Drive link. */
-    val photoFileId: String?
-        get() = Regex("""(?:/d/|[?&]id=)([A-Za-z0-9_-]{10,})""").find(photo)?.groupValues?.get(1)
+    /** [photo], or null when there's no photo. */
+    val photoFileId: String? get() = photo.ifBlank { null }
 
     fun toFields() = PlantFields(
         name, room, lastWatered, waterInstructions, waterIntervalDays,
@@ -82,7 +85,7 @@ sealed interface FertilizerStatus {
 
 /**
  * A fertilizer interval plus an optional growing season. The interval comes from the
- * "Fertilizer interval" column when present; otherwise it's estimated from the free-text
+ * plant's own interval when set; otherwise it's estimated from the free-text
  * instructions ("Monthly", "Every 1-2 months", "Once in spring + once in summer", ...).
  * The season is also read from the instructions ("spring & summer only", "May-September").
  */
@@ -154,3 +157,24 @@ data class FertilizerSchedule(
         }
     }
 }
+
+/** The editable fields of a plant (used for adding and editing). */
+data class PlantFields(
+    val name: String,
+    val room: String,
+    val lastWatered: LocalDate?,
+    val waterInstructions: String,
+    val waterIntervalDays: Int?,
+    val fertilizerInstructions: String,
+    val lastFertilized: LocalDate?,
+    val fertilizerIntervalDays: Int?,
+) {
+    /** These fields as a plant. [id] and [photo] aren't editable in the form. */
+    fun toPlant(id: String, photo: String = "") = Plant(
+        id, name.trim(), room.trim(), lastWatered, waterInstructions.trim(), waterIntervalDays,
+        fertilizerInstructions.trim(), lastFertilized, fertilizerIntervalDays, photo,
+    )
+}
+
+/** "Emerald Queen Fern (Nephrolepsis Obliterata)" -> "Emerald Queen Fern" */
+fun String.shortName(): String = substringBefore(" (").trim().ifEmpty { this }
