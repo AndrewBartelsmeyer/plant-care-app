@@ -2,6 +2,8 @@
 
 An Android app for keeping track of watering and fertilizing. Plants and photos are stored on your phone. No account is needed, and it works offline.
 
+**To install it on your phone, see [INSTALL.md](INSTALL.md).**
+
 This is the `shareable` branch. The [`main`](../../tree/main) branch holds the personal version, which reads and writes a Google Sheet directly.
 
 ## Features
