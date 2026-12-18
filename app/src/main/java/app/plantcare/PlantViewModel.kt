@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 
@@ -51,6 +53,7 @@ class PlantViewModel(app: Application, private val saved: SavedStateHandle) : An
     private var tokenProvider: TokenProvider? = null
     private var repo: SheetsRepository? = null
     private var suggester: CareSuggester? = null
+    private var potColumnTried = false
     private var suggesterKey: String? = null
     private var pollJob: Job? = null
     private var drive: DrivePhotos? = null
@@ -119,6 +122,7 @@ class PlantViewModel(app: Application, private val saved: SavedStateHandle) : An
                 waterInstructions = fields.waterInstructions, waterIntervalDays = fields.waterIntervalDays,
                 fertilizerInstructions = fields.fertilizerInstructions, lastFertilized = fields.lastFertilized,
                 fertilizerIntervalDays = if (cols.fertilizerInterval != null) fields.fertilizerIntervalDays else plant.fertilizerIntervalDays,
+                potDetails = if (cols.potDetails != null) fields.potDetails else plant.potDetails,
             )
             replacePlant(plant) { updated }
             _selected.value = updated.row to updated.name
@@ -135,7 +139,7 @@ class PlantViewModel(app: Application, private val saved: SavedStateHandle) : An
     // ---- Photos ----
 
     /** Uploads [uri] as the plant's photo, replacing (and trashing) any previous one. */
-    fun setPhoto(plant: Plant, uri: android.net.Uri) {
+    fun setPhoto(plant: Plant, uri: android.net.Uri, justAdded: Boolean = false) {
         val r = repo ?: run { _photoError.value = "Couldn't save the photo: not connected to the sheet yet"; return }
         val d = drive ?: run { _photoError.value = "Couldn't save the photo: not signed in to Google"; return }
         _photoError.value = null
@@ -154,7 +158,9 @@ class PlantViewModel(app: Application, private val saved: SavedStateHandle) : An
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _photoError.value = "Couldn't save the photo: ${e.message ?: e}"
+                // A plant just added has no details screen open to show the error, so use the list.
+                if (justAdded) fail("Added ${plant.name.shortName()}, but couldn't save its photo: ${e.message ?: e}")
+                else _photoError.value = "Couldn't save the photo: ${e.message ?: e}"
             } finally {
                 _photoBusy.update { it - key }
             }
@@ -237,7 +243,19 @@ class PlantViewModel(app: Application, private val saved: SavedStateHandle) : An
         viewModelScope.launch {
             if (!silent) _state.update { it.copy(loading = true) }
             try {
-                val snap = r.load()
+                var snap = r.load()
+                if (snap.columns.potDetails == null && !potColumnTried) {
+                    // Add the "Pot details" column the first time the sheet loads without one.
+                    potColumnTried = true
+                    try {
+                        r.addPotDetailsColumn(snap.columns)
+                        snap = r.load()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // Not fatal: the app still works; pot details just won't be saved.
+                    }
+                }
                 _state.update {
                     it.copy(plants = snap.plants, columns = snap.columns, loading = false, error = null,
                         lastSynced = System.currentTimeMillis())
@@ -353,7 +371,10 @@ class PlantViewModel(app: Application, private val saved: SavedStateHandle) : An
     /** "Claude" or "Gemini", for button labels. */
     val aiName get() = _state.value.settings.aiProvider.label
 
-    suspend fun suggest(name: String, room: String): CareSuggestion {
+    /** The last photo shrunk for the AI, so asking again doesn't redo the work. */
+    private var aiPhoto: Pair<android.net.Uri, ByteArray>? = null
+
+    suspend fun suggest(name: String, room: String, potDetails: String, photo: android.net.Uri?): CareSuggestion {
         val settings = _state.value.settings
         if (settings.activeAiKey.isBlank()) {
             throw SuggestionException("Add your ${settings.aiProvider.label} API key in Settings to get suggestions.")
@@ -372,19 +393,45 @@ class PlantViewModel(app: Application, private val saved: SavedStateHandle) : An
             .filter { it.waterInstructions.isNotBlank() && it.waterIntervalDays != null }
             .sortedByDescending { (if (it.fertilizerInstructions.isNotBlank()) 1 else 0) }
             .take(4)
-        return s.suggest(name, room, examples)
+        val jpeg = photo?.let { uri ->
+            aiPhoto?.takeIf { it.first == uri }?.second ?: try {
+                withContext(Dispatchers.Default) {
+                    SuggestionPrompt.shrinkPhoto(DrivePhotos.prepareJpeg(getApplication(), uri))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw SuggestionException("Couldn't read the photo. Try choosing it again.", e)
+            }.also { aiPhoto = uri to it }
+        }
+        return s.suggest(SuggestionRequest(name, room, potDetails, jpeg, examples))
     }
 
-    /** Writes the new plant to the sheet. Returns null on success, or an error message. */
-    suspend fun addPlant(p: PlantFields): String? {
+    /**
+     * Writes the new plant to the sheet, then uploads [photo] for it, if any.
+     * Returns null on success, or an error message.
+     */
+    suspend fun addPlant(p: PlantFields, photo: android.net.Uri? = null): String? {
         val r = repo ?: return "Connect a spreadsheet in Settings first."
         return try {
             var plant = p
             if (p.fertilizerIntervalDays != null && _state.value.columns?.fertilizerInterval == null) {
                 plant = p.copy(fertilizerIntervalDays = null) // no column to put it in
             }
-            r.addPlant(plant)
+            if (p.potDetails.isNotBlank() && _state.value.columns?.potDetails == null) {
+                plant = plant.copy(potDetails = "") // no column to put it in
+            }
+            val row = r.addPlant(plant)
             _messages.value = UserMessage("Added ${p.name.shortName()}")
+            if (photo != null) {
+                // Uploads in the background; the plant shows a spinner until it's done.
+                setPhoto(
+                    Plant(row, plant.name, plant.room, plant.lastWatered, plant.waterInstructions, plant.waterIntervalDays,
+                        plant.fertilizerInstructions, plant.lastFertilized, plant.fertilizerIntervalDays, potDetails = plant.potDetails),
+                    photo,
+                    justAdded = true,
+                )
+            }
             refresh(silent = true)
             null
         } catch (e: CancellationException) {

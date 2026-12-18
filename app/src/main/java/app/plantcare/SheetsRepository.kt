@@ -36,6 +36,7 @@ data class ColumnMap(
     val lastFertilized: Int?,
     val fertilizerInterval: Int?,
     val photo: Int?,
+    val potDetails: Int?,
     /** First column with no header and no data in any row (where a new column can go). */
     val firstFreeColumn: Int,
 ) {
@@ -60,6 +61,7 @@ data class ColumnMap(
                 lastFertilized = find({ it.contains("last fertili") }),
                 fertilizerInterval = find({ fert(it) && (it.contains("interval") || it.contains("frequency")) }),
                 photo = find({ it.startsWith("photo") || it.startsWith("picture") || it == "image" }),
+                potDetails = find({ it.startsWith("pot") }),
                 firstFreeColumn = widest,
             )
         }
@@ -83,6 +85,7 @@ data class PlantFields(
     val fertilizerInstructions: String,
     val lastFertilized: LocalDate?,
     val fertilizerIntervalDays: Int?,
+    val potDetails: String = "",
 )
 
 /**
@@ -135,6 +138,7 @@ class SheetsRepository(
                 lastFertilized = r.date(cols.lastFertilized),
                 fertilizerIntervalDays = r.int(cols.fertilizerInterval),
                 photo = r.str(cols.photo).trim(),
+                potDetails = r.str(cols.potDetails).trim(),
             )
         }
         SheetSnapshot(plants, cols, lastUsed)
@@ -173,6 +177,7 @@ class SheetsRepository(
         text(c.fertilizerInstructions, old.fertilizerInstructions, fields.fertilizerInstructions)
         date(c.lastFertilized, old.lastFertilized, fields.lastFertilized)
         num(c.fertilizerInterval, old.fertilizerIntervalDays, fields.fertilizerIntervalDays)
+        text(c.potDetails, old.potDetails, fields.potDetails)
         if (cells.isEmpty()) return plant.row
         return updateCells(plant, columns, cells)
     }
@@ -210,7 +215,7 @@ class SheetsRepository(
         val row = snap.lastUsedRow + 1
         val width = listOfNotNull(
             c.name, c.room, c.lastWatered, c.daysSinceWater, c.waterInstructions,
-            c.waterInterval, c.fertilizerInstructions, c.lastFertilized, c.fertilizerInterval,
+            c.waterInterval, c.fertilizerInstructions, c.lastFertilized, c.fertilizerInterval, c.potDetails,
         ).max() + 1
         val cells = MutableList<Any?>(width) { null }
         fun put(col: Int?, v: Any?) { if (col != null && v != null) cells[col] = v }
@@ -225,6 +230,7 @@ class SheetsRepository(
         put(c.fertilizerInstructions, p.fertilizerInstructions.safeText())
         put(c.lastFertilized, p.lastFertilized?.let { ISO.format(it) })
         put(c.fertilizerInterval, p.fertilizerIntervalDays)
+        put(c.potDetails, p.potDetails.safeText())
 
         // Write only the non-empty cells so nothing else on the row is touched.
         val data = JSONArray()
@@ -238,6 +244,13 @@ class SheetsRepository(
         }
         batchUpdate(data)
         return row
+    }
+
+    /** Adds a "Pot details" header in the first free column. Returns its index. */
+    suspend fun addPotDetailsColumn(columns: ColumnMap): Int {
+        val col = columns.firstFreeColumn
+        writeCell(1, col, "Pot details")
+        return col
     }
 
     /** Adds a "Fertilizer interval" header in the first free column. Returns its index. */

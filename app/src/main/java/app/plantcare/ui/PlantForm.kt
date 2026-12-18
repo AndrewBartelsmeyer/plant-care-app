@@ -48,6 +48,7 @@ import java.time.format.DateTimeFormatter
 class PlantFormState(initial: PlantFields) {
     var name by mutableStateOf(initial.name)
     var room by mutableStateOf(initial.room)
+    var potDetails by mutableStateOf(initial.potDetails)
     var waterInstructions by mutableStateOf(initial.waterInstructions)
     var waterInterval by mutableStateOf(initial.waterIntervalDays?.toString() ?: "")
     var fertInstructions by mutableStateOf(initial.fertilizerInstructions)
@@ -67,6 +68,7 @@ class PlantFormState(initial: PlantFields) {
         fertilizerInstructions = fertInstructions.trim(),
         lastFertilized = lastFertilized,
         fertilizerIntervalDays = fertInterval.trim().toIntOrNull(),
+        potDetails = potDetails.trim(),
     )
 
     companion object {
@@ -75,7 +77,7 @@ class PlantFormState(initial: PlantFields) {
                 arrayListOf(
                     it.name, it.room, it.waterInstructions, it.waterInterval, it.fertInstructions,
                     it.fertInterval, it.lastWatered?.toString() ?: "", it.lastFertilized?.toString() ?: "",
-                    it.touched.joinToString(","),
+                    it.touched.joinToString(","), it.potDetails,
                 )
             },
             restore = { v ->
@@ -83,7 +85,7 @@ class PlantFormState(initial: PlantFields) {
                 PlantFormState(
                     PlantFields(
                         l[0], l[1], l[6].toDateOrNull(), l[2], l[3].toIntOrNull(),
-                        l[4], l[7].toDateOrNull(), l[5].toIntOrNull(),
+                        l[4], l[7].toDateOrNull(), l[5].toIntOrNull(), potDetails = l.getOrElse(9) { "" },
                     )
                 ).apply { touched = l[8].split(",").filter { it.isNotEmpty() }.toSet() }
             },
@@ -121,6 +123,15 @@ fun PlantFormFields(
             modifier = Modifier.fillMaxWidth(),
         )
         RoomField(form.room, rooms) { form.room = it }
+        OutlinedTextField(
+            value = form.potDetails,
+            onValueChange = { form.potDetails = it; form.touched += "pot" },
+            label = { Text("Pot details") },
+            placeholder = { Text("e.g. 6 in terracotta, drainage hole") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         afterRoom()
 

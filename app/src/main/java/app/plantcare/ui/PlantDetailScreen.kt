@@ -174,6 +174,7 @@ fun PlantDetailScreen(
                 Detail("Room", plant.room.ifBlank { "—" })
                 Detail("Last watered", plant.lastWatered?.format(DATE_FMT) ?: "—")
                 Detail("Water every", plant.waterIntervalDays?.let { "$it days" } ?: "—")
+                if (plant.potDetails.isNotBlank()) Detail("Pot", plant.potDetails)
                 if (plant.waterInstructions.isNotBlank()) Detail("Watering", plant.waterInstructions)
                 Spacer(Modifier.height(8.dp))
                 Detail("Last fertilized", plant.lastFertilized?.format(DATE_FMT) ?: "—")

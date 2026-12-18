@@ -18,6 +18,8 @@ data class Plant(
     val fertilizerIntervalDays: Int?,
     /** Google Drive link from the "Photo" column, or "". */
     val photo: String = "",
+    /** From the "Pot details" column, e.g. "6 in terracotta, drainage hole". */
+    val potDetails: String = "",
 ) {
     /** Drive file ID parsed from [photo], if it's a Drive link. */
     val photoFileId: String?
@@ -25,7 +27,7 @@ data class Plant(
 
     fun toFields() = PlantFields(
         name, room, lastWatered, waterInstructions, waterIntervalDays,
-        fertilizerInstructions, lastFertilized, fertilizerIntervalDays,
+        fertilizerInstructions, lastFertilized, fertilizerIntervalDays, potDetails,
     )
 
     fun daysSinceWatered(today: LocalDate = LocalDate.now()): Long? =
