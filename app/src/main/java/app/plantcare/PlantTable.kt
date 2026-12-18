@@ -18,13 +18,13 @@ class ImportException(message: String, cause: Throwable? = null) : IOException(m
  */
 object PlantTable {
     val HEADER = listOf(
-        "Plant", "Room", "Last watered", "Water instructions", "Water interval (days)",
+        "Plant", "Room", "Pot details", "Last watered", "Water instructions", "Water interval (days)",
         "Fertilizer instructions", "Last fertilized", "Fertilizer interval (days)", "Plant ID", "Photo file",
     )
 
     /** Cells are String, Int, LocalDate or null, in [HEADER] order. */
     fun row(p: Plant): List<Any?> = listOf(
-        p.name, p.room.ifBlank { null }, p.lastWatered, p.waterInstructions.ifBlank { null }, p.waterIntervalDays,
+        p.name, p.room.ifBlank { null }, p.potDetails.ifBlank { null }, p.lastWatered, p.waterInstructions.ifBlank { null }, p.waterIntervalDays,
         p.fertilizerInstructions.ifBlank { null }, p.lastFertilized, p.fertilizerIntervalDays, p.id, p.photo.ifBlank { null },
     )
 
@@ -39,6 +39,7 @@ object PlantTable {
         val photoFile = find({ it == "photo file" })
         val name = find({ it == "plant" }, { it == "name" }, { it.startsWith("plant") && it != "plant id" })
         val room = find({ it == "room" }, { "room" in it || "location" in it })
+        val pot = find({ it.startsWith("pot") })
         val lastWatered = find({ "last water" in it })
         val water = find({ "water" in it && "instruction" in it })
         val waterEvery = find({ "water" in it && every(it) })
@@ -73,6 +74,7 @@ object PlantTable {
                 lastFertilized = r.date(c.lastFertilized, dayFirst),
                 fertilizerIntervalDays = r.days(c.fertilizerEvery),
                 photo = r.text(c.photoFile).takeIf(PhotoStore::isValidName) ?: "",
+                potDetails = r.text(c.pot),
             )
         }
     }

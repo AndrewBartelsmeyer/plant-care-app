@@ -105,9 +105,27 @@ class PlantViewModel(app: Application, private val saved: SavedStateHandle) : An
     // ---- Plants ----
 
     /** Returns null on success, or an error message. */
-    suspend fun addPlant(p: PlantFields): String? = change("Added ${p.name.shortName()}") {
-        dao.save(p.toPlant(UUID.randomUUID().toString()))
+    suspend fun addPlant(p: PlantFields, photo: Uri? = null): String? {
+        val photoName = photo?.let {
+            try {
+                photos.save(preparedPhoto(it))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return "Couldn't save the photo: ${e.message ?: e}. Remove it and try again."
+            }
+        }
+        return change("Added ${p.name.shortName()}") {
+            dao.save(p.toPlant(UUID.randomUUID().toString(), photoName ?: ""))
+        }
     }
+
+    /** The last photo read for a new plant, so it's read once for both the AI and saving. */
+    private var lastPhoto: Pair<Uri, ByteArray>? = null
+
+    private suspend fun preparedPhoto(uri: Uri): ByteArray =
+        lastPhoto?.takeIf { it.first == uri }?.second
+            ?: photos.prepareJpeg(uri).also { lastPhoto = uri to it }
 
     /** Returns null on success, or an error message. */
     suspend fun saveEdits(plant: Plant, fields: PlantFields): String? = change("Saved ${fields.name.shortName()}") {
@@ -269,7 +287,7 @@ class PlantViewModel(app: Application, private val saved: SavedStateHandle) : An
     /** "Claude" or "Gemini", for button labels. */
     val aiName get() = _state.value.settings.aiProvider.label
 
-    suspend fun suggest(name: String, room: String): CareSuggestion {
+    suspend fun suggest(name: String, room: String, potDetails: String, photo: Uri?): CareSuggestion {
         val settings = _state.value.settings
         if (settings.activeAiKey.isBlank()) {
             throw SuggestionException("Add your ${settings.aiProvider.label} API key in Settings to get suggestions.")
@@ -289,7 +307,16 @@ class PlantViewModel(app: Application, private val saved: SavedStateHandle) : An
             .filter { it.waterInstructions.isNotBlank() && it.waterIntervalDays != null }
             .sortedByDescending { (if (it.fertilizerInstructions.isNotBlank()) 1 else 0) }
             .take(4)
-        return s.suggest(name, room, examples)
+        val jpeg = photo?.let {
+            try {
+                withContext(Dispatchers.Default) { SuggestionPrompt.shrinkPhoto(preparedPhoto(it)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw SuggestionException("Couldn't read the photo. Try choosing it again.", e)
+            }
+        }
+        return s.suggest(SuggestionRequest(name, room, potDetails, jpeg, examples))
     }
 
     // ---- Backup ----

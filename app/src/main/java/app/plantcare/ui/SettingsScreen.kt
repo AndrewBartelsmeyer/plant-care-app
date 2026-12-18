@@ -229,7 +229,7 @@ private fun AiSection(current: AppSettings, save: (AppSettings) -> Unit) {
             )
         }
     }
-    Hint("Asking for a suggestion sends the plant's name and room, and the care details of up to four of your plants, to ${draft.aiProvider.label}. Your key is stored encrypted on this phone.")
+    Hint("Asking for a suggestion sends the new plant's name, room, pot details and photo (if any), and the care details of up to four of your plants, to ${draft.aiProvider.label}. Your key is stored encrypted on this phone.")
 }
 
 @Composable

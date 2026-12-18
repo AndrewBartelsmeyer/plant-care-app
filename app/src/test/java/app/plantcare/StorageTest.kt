@@ -27,7 +27,7 @@ class StorageTest {
     private val dao = db.plants()
     private val photos = PhotoStore(context)
     private fun plant(id: String, photo: String = "") =
-        Plant(id, "Plant $id", "Den", LocalDate.of(2026, 1, 2), "Weekly", 7, "", null, null, photo)
+        Plant(id, "Plant $id", "Den", LocalDate.of(2026, 1, 2), "Weekly", 7, "", null, null, photo, "4 in pot")
 
     @After fun close() = db.close()
 

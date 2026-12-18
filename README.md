@@ -8,7 +8,7 @@ This is the `shareable` branch. The [`main`](../../tree/main) branch holds the p
 
 - **Sort** by watering urgency, by room (in an order you choose), or by fertilizer need.
 - **One-tap Watered and Fertilized**, with Undo.
-- **Add, edit and delete plants**, with a photo for each.
+- **Add, edit and delete plants**, with a photo for each and pot details.
 - **Copy care** from another plant, or start a new plant from an existing one.
 - **Backup files.** Save everything to a .zip and restore it on any phone.
 - **Import a spreadsheet** saved as CSV.
@@ -21,7 +21,7 @@ Tap the **?** icons in Settings for step-by-step guides.
 
 - Plants, photos and settings stay on the phone unless you save a backup file or turn on Google backup. There are no ads, analytics or servers of ours.
 - Android's own phone backup, if you have it on, includes the plant list but not photos or API keys.
-- Asking for an AI suggestion sends the new plant's name and room, and the care details of up to four of your plants, to the provider you chose. Photos are never sent.
+- Asking for an AI suggestion sends the new plant's name, room, pot details and photo (if you added one), and the care details of up to four of your plants, to the provider you chose. Photos of your other plants are never sent.
 - API keys are encrypted on the phone and never included in backups.
 
 ## How it fits together

@@ -1,6 +1,9 @@
 package app.plantcare
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 
 data class CareSuggestion(
     val name: String?,
@@ -8,49 +11,69 @@ data class CareSuggestion(
     val waterIntervalDays: Int?,
     val fertilizerInstructions: String?,
     val fertilizerIntervalDays: Int?,
+    /** Only when a photo was sent and the pot shows in it. */
+    val potDetails: String? = null,
 )
 
 class SuggestionException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** What's known about the new plant. Needs a [name], a [photo], or both. */
+class SuggestionRequest(
+    val name: String,
+    val room: String,
+    val potDetails: String,
+    /** A JPEG already made small by [SuggestionPrompt.shrinkPhoto], or null. */
+    val photo: ByteArray?,
+    /** A few of the user's plants, to copy their style. */
+    val examples: List<Plant>,
+)
 
 /** Suggests care values for a new plant. Implemented by Claude and Gemini. */
 interface CareSuggester {
     /** Short name shown on the button, e.g. "Claude". */
     val displayName: String
 
-    suspend fun suggest(plantName: String, room: String, examples: List<Plant>): CareSuggestion
+    suspend fun suggest(request: SuggestionRequest): CareSuggestion
 }
 
 /** The prompt and reply parsing shared by every provider, so they behave the same. */
 object SuggestionPrompt {
     val SYSTEM = """
-        You help maintain a list of houseplants and their care. Given a plant's common or botanical
-        name, return care values for an indoor specimen as a single JSON object and nothing else:
+        You help someone look after their houseplants. Given a plant's name, a photo of it, or
+        both, return care values for this indoor plant as a single JSON object and nothing else:
         {
           "name": string,                 // tidy display name; add the botanical name in parentheses if known, e.g. "Snake plant (Dracaena trifasciata)"
-          "waterInstructions": string,    // one or two short sentences: when to water, how much (oz or tbsp for the pot size typical of that plant), seasonal notes
+          "waterInstructions": string,    // one or two short sentences: when to water, how much (oz or tbsp for this pot), seasonal notes
           "waterIntervalDays": integer,   // typical days between waterings indoors
           "fertilizerInstructions": string, // short: how often, what kind/strength, which seasons
-          "fertilizerIntervalDays": integer // days between feedings during the growing season, or null if it shouldn't be fertilized
+          "fertilizerIntervalDays": integer, // days between feedings during the growing season, or null if it shouldn't be fertilized
+          "potDetails": string            // only if there's a photo and the pot shows in it: a short description such as "6 in plastic nursery pot, drainage holes"; otherwise null
         }
-        Match the tone and length of any examples given. If the name is ambiguous, assume the most
-        common houseplant by that name.
+        Base the watering amount and frequency on the pot details when given (size, material,
+        drainage), and on the photo when there is one (plant size, pot, soil, condition).
+        If the photo and the name disagree, trust the name and mention nothing.
+        Match the tone and length of any examples given. If the name is ambiguous, assume the
+        most common houseplant by that name.
     """.trimIndent()
 
-    fun user(name: String, room: String, examples: List<Plant>): String = buildString {
-        if (examples.isNotEmpty()) appendLine("Here are some plants already in my list, as examples of the style I use:")
-        examples.forEach { p ->
+    fun user(r: SuggestionRequest): String = buildString {
+        if (r.examples.isNotEmpty()) appendLine("Here are some of my plants, as examples of the style I use:")
+        r.examples.forEach { p ->
             val o = JSONObject()
                 .put("name", p.name)
                 .put("waterInstructions", p.waterInstructions)
                 .put("waterIntervalDays", p.waterIntervalDays ?: JSONObject.NULL)
                 .put("fertilizerInstructions", p.fertilizerInstructions)
                 .put("fertilizerIntervalDays", p.fertilizerIntervalDays ?: JSONObject.NULL)
+            if (p.potDetails.isNotBlank()) o.put("potDetails", p.potDetails)
             appendLine(o.toString())
         }
-        if (examples.isNotEmpty()) appendLine()
-        append("New plant: \"").append(name).append("\"")
-        if (room.isNotBlank()) append(" (it will live in: ").append(room).append(")")
-        appendLine()
+        if (r.examples.isNotEmpty()) appendLine()
+        if (r.name.isNotBlank()) appendLine("New plant: \"${r.name}\"")
+        else appendLine("New plant: the one in the photo. Identify it as best you can.")
+        if (r.room.isNotBlank()) appendLine("It will live in: ${r.room}")
+        if (r.potDetails.isNotBlank()) appendLine("Pot: ${r.potDetails}")
+        if (r.photo != null) appendLine("A photo of it is attached.")
         append("Reply with the JSON object for this plant.")
     }
 
@@ -72,6 +95,24 @@ object SuggestionPrompt {
             waterIntervalDays = int("waterIntervalDays"),
             fertilizerInstructions = str("fertilizerInstructions"),
             fertilizerIntervalDays = int("fertilizerIntervalDays"),
+            potDetails = str("potDetails"),
         )
+    }
+
+    /**
+     * Shrinks a photo for sending to the AI. 1024 px on the long side is plenty to recognise
+     * a plant and keeps each request small: about 1,000 input tokens, a fraction of a cent.
+     */
+    fun shrinkPhoto(jpeg: ByteArray, maxSide: Int = 1024): ByteArray {
+        val full = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+            ?: throw SuggestionException("Couldn't read the photo.")
+        val scale = minOf(1f, maxSide.toFloat() / maxOf(full.width, full.height))
+        val bitmap = if (scale < 1f) {
+            Bitmap.createScaledBitmap(full, (full.width * scale).toInt(), (full.height * scale).toInt(), true)
+        } else full
+        return ByteArrayOutputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 80, out)
+            out.toByteArray()
+        }
     }
 }

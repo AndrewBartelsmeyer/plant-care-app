@@ -9,6 +9,8 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
@@ -63,17 +65,25 @@ class DateConverter {
  * When changing [Plant]'s stored fields, raise the version and add a migration: people's
  * only copy of their plants may be in this database. Never use a destructive migration.
  */
-@Database(entities = [Plant::class], version = 1)
+@Database(entities = [Plant::class], version = 2)
 @TypeConverters(DateConverter::class)
 abstract class PlantDatabase : RoomDatabase() {
     abstract fun plants(): PlantDao
 
     companion object {
         const val FILE = "plants.db"
+
+        /** Adds Pot details. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE plants ADD COLUMN potDetails TEXT NOT NULL DEFAULT ''")
+            }
+        }
         @Volatile private var instance: PlantDatabase? = null
 
         fun get(context: Context): PlantDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, PlantDatabase::class.java, FILE)
+                .addMigrations(MIGRATION_1_2)
                 .build().also { instance = it }
         }
     }

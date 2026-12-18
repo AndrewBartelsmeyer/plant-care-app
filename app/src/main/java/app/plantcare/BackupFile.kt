@@ -88,6 +88,7 @@ object BackupFile {
         .put("lastFertilized", p.lastFertilized?.toString() ?: JSONObject.NULL)
         .put("fertilizerIntervalDays", p.fertilizerIntervalDays ?: JSONObject.NULL)
         .put("photo", p.photo)
+        .put("potDetails", p.potDetails)
 
     private fun fromJson(text: String): Contents = try {
         val o = JSONObject(text)
@@ -110,6 +111,7 @@ object BackupFile {
                     lastFertilized = date("lastFertilized"),
                     fertilizerIntervalDays = int("fertilizerIntervalDays"),
                     photo = p.optString("photo").takeIf(PhotoStore::isValidName) ?: "",
+                    potDetails = p.optString("potDetails"),
                 )
             },
             roomOrder = (0 until order.length()).map(order::getString),

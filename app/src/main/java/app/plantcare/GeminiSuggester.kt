@@ -25,6 +25,8 @@ class GeminiSuggester(
     context: Context,
     private val apiKey: String,
     private val model: String,
+    /** Changed only by tests. */
+    private val endpoint: String = "https://generativelanguage.googleapis.com",
 ) : CareSuggester {
     override val displayName = "Gemini"
 
@@ -35,14 +37,18 @@ class GeminiSuggester(
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
-    override suspend fun suggest(plantName: String, room: String, examples: List<Plant>): CareSuggestion =
+    override suspend fun suggest(request: SuggestionRequest): CareSuggestion =
         withContext(Dispatchers.IO) {
+            val parts = JSONArray()
+            request.photo?.let {
+                parts.put(JSONObject().put("inlineData", JSONObject()
+                    .put("mimeType", "image/jpeg")
+                    .put("data", android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP))))
+            }
+            parts.put(JSONObject().put("text", SuggestionPrompt.user(request)))
             val body = JSONObject()
                 .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SuggestionPrompt.SYSTEM))))
-                .put("contents", JSONArray().put(
-                    JSONObject().put("role", "user")
-                        .put("parts", JSONArray().put(JSONObject().put("text", SuggestionPrompt.user(plantName, room, examples))))
-                ))
+                .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
                 .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
                 .toString()
 
@@ -67,7 +73,7 @@ class GeminiSuggester(
 
     private fun post(model: String, body: String): Pair<Int, String> {
         val request = Request.Builder()
-            .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+            .url("$endpoint/v1beta/models/$model:generateContent")
             .header("x-goog-api-key", apiKey.trim())
             .header("X-Android-Package", packageName)
             .apply { certSha1?.let { header("X-Android-Cert", it) } }

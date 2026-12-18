@@ -12,7 +12,7 @@ import java.util.Locale
 
 class PlantTableTest {
     private val pothos = Plant("11111111-aaaa", "Pothos, \"Neon\"", "Kitchen", LocalDate.of(2026, 3, 4), "When dry\nabout weekly", 7,
-        "=Monthly", LocalDate.of(2026, 2, 1), 30, "abc-1.jpg")
+        "=Monthly", LocalDate.of(2026, 2, 1), 30, "abc-1.jpg", "6 in, \"clay\"")
     private val bare = Plant("22222222-bbbb", "Aloë", "", null, "", null, "", null, null)
 
     @Test fun csvRoundTrip() = assertEquals(listOf(pothos, bare), PlantTable.fromCsv(PlantTable.toCsv(listOf(pothos, bare))))
@@ -20,8 +20,8 @@ class PlantTableTest {
     @Test fun csvNeutralisesFormulas() = assertTrue("'=Monthly" in PlantTable.toCsv(listOf(pothos)))
 
     @Test fun readsSomeoneElsesSheet() {
-        val csv = "Room,Plant,Last Watered,Days since water,Water Instructions,Water Interval,Fertilizer instructions,Last Fertilized,Photo\r\n" +
-            "Den,Fern,12/25/25,3,Keep moist,7 days,Monthly,1/2/26,https://drive.google.com/x\r\n,,,,,,,,\r\n"
+        val csv = "Room,Plant,Last Watered,Days since water,Water Instructions,Water Interval,Fertilizer instructions,Last Fertilized,Photo,Pot size\r\n" +
+            "Den,Fern,12/25/25,3,Keep moist,7 days,Monthly,1/2/26,https://drive.google.com/x,6 in clay\r\n,,,,,,,,,\r\n"
         val p = PlantTable.fromCsv(csv, Locale.UK).single()
         assertEquals("Fern", p.name)
         assertEquals("Den", p.room)
@@ -29,6 +29,7 @@ class PlantTableTest {
         assertEquals(LocalDate.of(2026, 1, 2), p.lastFertilized) // 12/25 shows the file is month-first
         assertEquals(7, p.waterIntervalDays)
         assertEquals("", p.photo)
+        assertEquals("6 in clay", p.potDetails)
     }
 
     @Test fun semicolonsAndTitleRow() =

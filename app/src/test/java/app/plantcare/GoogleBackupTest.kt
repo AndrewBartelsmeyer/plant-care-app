@@ -101,7 +101,7 @@ class GoogleBackupTest {
     private val otherPhone = GoogleBackup(photos, "phone-2", base, base)
     private val tokens = TokenProvider { "token" }
     private fun plant(id: String, photo: String = "") = Plant("plant-id-$id", "=Plant $id", "Den", LocalDate.of(2026, 1, 2),
-        "Weekly", 7, "Monthly", null, 30, photo)
+        "Weekly", 7, "Monthly", null, 30, photo, "6 in terracotta")
 
     @After fun stop() = server.shutdown()
 

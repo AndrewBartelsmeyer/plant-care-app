@@ -1,5 +1,6 @@
 package app.plantcare
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import java.time.LocalDate
@@ -22,13 +23,15 @@ data class Plant(
     val fertilizerIntervalDays: Int?,
     /** File name in [PhotoStore], or "" for no photo. */
     val photo: String = "",
+    /** e.g. "6 in terracotta, drainage hole". Added in database version 2. */
+    @ColumnInfo(defaultValue = "") val potDetails: String = "",
 ) {
     /** [photo], or null when there's no photo. */
     val photoFileId: String? get() = photo.ifBlank { null }
 
     fun toFields() = PlantFields(
         name, room, lastWatered, waterInstructions, waterIntervalDays,
-        fertilizerInstructions, lastFertilized, fertilizerIntervalDays,
+        fertilizerInstructions, lastFertilized, fertilizerIntervalDays, potDetails,
     )
 
     fun daysSinceWatered(today: LocalDate = LocalDate.now()): Long? =
@@ -168,11 +171,12 @@ data class PlantFields(
     val fertilizerInstructions: String,
     val lastFertilized: LocalDate?,
     val fertilizerIntervalDays: Int?,
+    val potDetails: String = "",
 ) {
     /** These fields as a plant. [id] and [photo] aren't editable in the form. */
     fun toPlant(id: String, photo: String = "") = Plant(
         id, name.trim(), room.trim(), lastWatered, waterInstructions.trim(), waterIntervalDays,
-        fertilizerInstructions.trim(), lastFertilized, fertilizerIntervalDays, photo,
+        fertilizerInstructions.trim(), lastFertilized, fertilizerIntervalDays, photo, potDetails.trim(),
     )
 }
 

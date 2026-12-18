@@ -158,7 +158,7 @@ enum class Guide(
 
 private val WHAT_IS_SENT get() = Section(
     "What gets sent",
-    "Only when you ask for a suggestion: the new plant's name and room, plus the names and care details of up to four of your plants as examples of your style. Photos are never sent. Your key is stored encrypted on this phone and goes only to the company that issued it.",
+    "Only when you ask for a suggestion: the new plant's name, room and pot details, its photo if you added one while adding it, and the names and care details of up to four of your plants as examples of your style. Photos of your other plants are never sent. Your key is stored encrypted on this phone and goes only to the company that issued it.",
 )
 
 /** A small ? that opens [guide]. The guide stays open if you leave to copy a key and come back. */
